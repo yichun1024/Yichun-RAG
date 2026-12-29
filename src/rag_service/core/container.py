@@ -5,6 +5,7 @@ from typing import Any
 
 from rag_service.core.config import Settings
 from rag_service.core.exceptions import ServiceUnavailableError
+from rag_service.generation.ask_service import AskService
 from rag_service.generation.graphrag import GraphRagService
 from rag_service.generation.rag import RagService
 from rag_service.generation.text2sql import Text2SqlService
@@ -33,6 +34,7 @@ class Container:
     query_router: Any = None
     graph_rag_service: Any = None
     text2sql_service: Any = None
+    ask_service: Any = None
     rag_service: Any = None
     keyword_store: Any = None
     graph_store: Any = None
@@ -101,6 +103,7 @@ def build_container(settings: Settings) -> Container:
     graph_store: Neo4jGraphStore | None = None
     graph_rag_service: GraphRagService | None = None
     text2sql_service: Text2SqlService | None = None
+    ask_service: AskService | None = None
     rag_service: RagService | None = None
     if llm is not None:
         if settings.keyword_enabled:
@@ -146,6 +149,12 @@ def build_container(settings: Settings) -> Container:
             max_history_turns=settings.rag_max_history_turns,
             hybrid_retriever=hybrid_retriever,
         )
+        ask_service = AskService(
+            query_router=query_router,
+            rag_service=rag_service,
+            graph_rag_service=graph_rag_service,
+            text2sql_service=text2sql_service,
+        )
     return Container(
         settings=settings,
         database=database,
@@ -160,5 +169,6 @@ def build_container(settings: Settings) -> Container:
         graph_store=graph_store,
         graph_rag_service=graph_rag_service,
         text2sql_service=text2sql_service,
+        ask_service=ask_service,
         rag_service=rag_service,
     )

@@ -52,6 +52,15 @@ def fake_container(
         from rag_service.generation.graphrag import GraphRagService
 
         graph_rag_service = GraphRagService(graph_store=graph_store, chat_model=llm)
+    ask_service = None
+    if llm is not None and rag_service is not None:
+        from rag_service.generation.ask_service import AskService
+
+        ask_service = AskService(
+            query_router=query_router,
+            rag_service=rag_service,
+            graph_rag_service=graph_rag_service,
+        )
     return Container(
         settings=settings,
         database=None,
@@ -64,5 +73,6 @@ def fake_container(
         query_router=query_router,
         graph_store=graph_store,
         graph_rag_service=graph_rag_service,
+        ask_service=ask_service,
         rag_service=rag_service,
     )

@@ -26,6 +26,16 @@ RETURN d.name AS director, m.title AS movie, m.year AS year,
 LIMIT 1
 """
 
+CONTEXT_BY_QUESTION_QUERY = """
+MATCH (m:Movie)
+WHERE $question CONTAINS m.title
+MATCH (d:Director)-[:DIRECTED]->(m)
+OPTIONAL MATCH (d)-[:DIRECTED]->(other:Movie)
+RETURN d.name AS director, m.title AS movie, m.year AS year,
+       collect(DISTINCT other.title) AS filmography
+LIMIT 1
+"""
+
 
 def format_movie_context(movie: str, year: int | None, director: str, filmography: list[str]) -> str:
     year_text = f"（{year}）" if year else ""
@@ -80,22 +90,35 @@ class Neo4jGraphStore:
             "directors": len({row["director"] for row in DEMO_MOVIES}),
         }
 
+    @staticmethod
+    def _render_context(record: Any, fallback_movie: str) -> str:
+        if not record:
+            return ""
+        data = dict(record)
+        filmography = list(data.get("filmography") or [])
+        return format_movie_context(
+            str(data.get("movie") or fallback_movie),
+            data.get("year"),
+            str(data.get("director") or ""),
+            [str(title) for title in filmography],
+        )
+
     async def get_director_movies_context(self, movie_name: str) -> str:
         if not movie_name or not movie_name.strip():
             return ""
         async with self._driver.session(database=self.database) as session:
             result = await session.run(CONTEXT_QUERY, title=movie_name.strip())
             record = await result.single()
-        if not record:
+        return self._render_context(record, movie_name.strip())
+
+    async def get_context_for_question(self, question: str) -> str:
+        """Find a movie mentioned in a natural-language question and return directorial context."""
+        if not question or not question.strip():
             return ""
-        data = dict(record)
-        filmography = list(data.get("filmography") or [])
-        return format_movie_context(
-            str(data.get("movie") or movie_name),
-            data.get("year"),
-            str(data.get("director") or ""),
-            [str(title) for title in filmography],
-        )
+        async with self._driver.session(database=self.database) as session:
+            result = await session.run(CONTEXT_BY_QUESTION_QUERY, question=question.strip())
+            record = await result.single()
+        return self._render_context(record, question.strip())
 
     async def count_movies(self) -> int:
         async with self._driver.session(database=self.database) as session:

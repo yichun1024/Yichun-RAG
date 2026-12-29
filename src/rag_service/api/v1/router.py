@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from rag_service.api.ask import router as ask_router
 from rag_service.api.chat import router as chat_router
 from rag_service.api.debug import router as debug_router
 from rag_service.api.documents import router as documents_router
@@ -20,3 +21,4 @@ api_router.include_router(routing_router)
 api_router.include_router(metadata_router)
 api_router.include_router(graph_router)
 api_router.include_router(sql_router)
+api_router.include_router(ask_router)
