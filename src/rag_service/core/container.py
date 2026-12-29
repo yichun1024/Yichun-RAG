@@ -14,6 +14,7 @@ from rag_service.infrastructure.db.session import Database
 from rag_service.infrastructure.graph import Neo4jGraphStore
 from rag_service.infrastructure.keyword import ElasticsearchKeywordStore
 from rag_service.infrastructure.llm import DashScopeClient
+from rag_service.infrastructure.storage import MinioObjectStorage
 from rag_service.ingestion.pipeline import IngestionService
 from rag_service.retrieval.hybrid import HybridRetriever
 from rag_service.retrieval.rerank import RerankRetriever
@@ -28,6 +29,7 @@ class Container:
     repository: Any = None
     llm: DashScopeClient | None = None
     ingestion: IngestionService | None = None
+    object_storage: Any = None
     vector_retriever: Any = None
     hybrid_retriever: Any = None
     rerank_retriever: Any = None
@@ -38,7 +40,6 @@ class Container:
     rag_service: Any = None
     keyword_store: Any = None
     graph_store: Any = None
-    object_storage: Any = None
     cache: Any = None
     job_manager: Any = None
     extra: dict[str, Any] | None = None
@@ -96,6 +97,13 @@ def build_container(settings: Settings) -> Container:
         )
     ingestion: IngestionService | None = None
     keyword_store: ElasticsearchKeywordStore | None = None
+    object_storage: MinioObjectStorage | None = MinioObjectStorage(
+        endpoint=settings.minio_endpoint,
+        access_key=settings.minio_access_key,
+        secret_key=settings.minio_secret_key,
+        bucket=settings.minio_bucket,
+        secure=settings.minio_secure,
+    )
     vector_retriever: VectorRetriever | None = None
     hybrid_retriever: HybridRetriever | None = None
     rerank_retriever: RerankRetriever | None = None
@@ -162,6 +170,7 @@ def build_container(settings: Settings) -> Container:
         llm=llm,
         ingestion=ingestion,
         keyword_store=keyword_store,
+        object_storage=object_storage,
         vector_retriever=vector_retriever,
         hybrid_retriever=hybrid_retriever,
         rerank_retriever=rerank_retriever,

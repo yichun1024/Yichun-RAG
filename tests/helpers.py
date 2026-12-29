@@ -18,6 +18,7 @@ def fake_container(
     with_keyword: bool = False,
     llm=None,
     graph_store=None,
+    object_storage=None,
 ) -> Container:
     settings = settings or Settings()
     repository = InMemoryRepository()
@@ -68,6 +69,7 @@ def fake_container(
         llm=llm,  # type: ignore[arg-type]
         ingestion=ingestion,
         keyword_store=keyword_store,
+        object_storage=object_storage,
         vector_retriever=retriever,
         hybrid_retriever=hybrid,
         query_router=query_router,
