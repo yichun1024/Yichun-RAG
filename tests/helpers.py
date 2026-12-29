@@ -4,34 +4,54 @@ from rag_service.core.config import Settings
 from rag_service.core.container import Container
 from rag_service.generation.rag import RagService
 from rag_service.ingestion.pipeline import IngestionService
+from rag_service.retrieval.hybrid import HybridRetriever
 from rag_service.retrieval.vector import VectorRetriever
-from tests.fakes import FakeChatModel, HashEmbedder, InMemoryRepository
+from tests.fakes import FakeChatModel, FakeKeywordStore, HashEmbedder, InMemoryRepository
 
 
 def fake_container(
-    settings: Settings | None = None, *, with_ingestion: bool = True, with_chat: bool = False
+    settings: Settings | None = None,
+    *,
+    with_ingestion: bool = True,
+    with_chat: bool = False,
+    with_keyword: bool = False,
+    llm=None,
 ) -> Container:
     settings = settings or Settings()
     repository = InMemoryRepository()
     embedder = HashEmbedder()
+    keyword_store = FakeKeywordStore() if with_keyword else None
     ingestion = None
     if with_ingestion:
         ingestion = IngestionService(
             repository=repository,
             embedder=embedder,
+            keyword_store=keyword_store,
             splitter="overlap",
             chunk_size=60,
             chunk_overlap=10,
         )
-    llm = FakeChatModel() if with_chat else None
+    llm = llm if llm is not None else (FakeChatModel() if with_chat else None)
     retriever = VectorRetriever(embedder=embedder, vector_store=repository)
-    rag_service = RagService(retriever=retriever, chat_model=llm) if llm is not None else None
+    hybrid = None
+    if keyword_store is not None:
+        hybrid = HybridRetriever(
+            embedder=embedder,
+            vector_store=repository,
+            keyword_store=keyword_store,
+            top_k=settings.rag_top_k,
+            threshold=settings.rag_threshold,
+            candidate_k=settings.rag_candidate_k,
+        )
+    rag_service = RagService(retriever=retriever, chat_model=llm, hybrid_retriever=hybrid) if llm is not None else None
     return Container(
         settings=settings,
         database=None,
         repository=repository,
         llm=llm,  # type: ignore[arg-type]
         ingestion=ingestion,
+        keyword_store=keyword_store,
         vector_retriever=retriever,
+        hybrid_retriever=hybrid,
         rag_service=rag_service,
     )

@@ -13,7 +13,7 @@ from rag_service.generation.prompts import NO_ANSWER, build_context, build_messa
 from rag_service.retrieval.fusion import dedupe_merge
 from rag_service.retrieval.rewrite import QueryRewriteService
 
-SUPPORTED_MODES = ("naive", "rewrite", "multi_query", "step_back", "decompose")
+SUPPORTED_MODES = ("naive", "rewrite", "multi_query", "step_back", "decompose", "hybrid")
 
 
 class RagService:
@@ -27,8 +27,10 @@ class RagService:
         max_context_chars: int = 8000,
         max_history_turns: int = 6,
         rewriter: QueryRewriteService | None = None,
+        hybrid_retriever: Any | None = None,
     ) -> None:
         self.retriever = retriever
+        self.hybrid_retriever = hybrid_retriever
         self.chat_model = chat_model
         self.top_k = top_k
         self.threshold = threshold
@@ -64,7 +66,7 @@ class RagService:
         if mode not in SUPPORTED_MODES:
             raise BadRequestError(f"Unknown chat mode: {mode}", details={"supported": list(SUPPORTED_MODES)})
         effective = question.strip()
-        if mode != "naive":
+        if mode in ("rewrite", "multi_query", "step_back", "decompose") or (mode == "hybrid" and history):
             effective = await self.rewriter.rewrite_standalone(effective, history)
         queries = [effective]
         if mode == "decompose":
@@ -79,8 +81,11 @@ class RagService:
 
         k = top_k or self.top_k
         resolved_threshold = self.threshold if threshold is None else threshold
+        target_retriever = (
+            self.hybrid_retriever if mode == "hybrid" and self.hybrid_retriever is not None else self.retriever
+        )
         if len(queries) == 1:
-            return effective, await self.retriever.retrieve(
+            return effective, await target_retriever.retrieve(
                 queries[0], top_k=k, threshold=resolved_threshold, filters=filters
             )
         result_lists = await asyncio.gather(

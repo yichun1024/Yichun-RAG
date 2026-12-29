@@ -127,6 +127,7 @@ def build_container(settings: Settings) -> Container:
             threshold=settings.rag_threshold,
             max_context_chars=settings.rag_max_context_chars,
             max_history_turns=settings.rag_max_history_turns,
+            hybrid_retriever=hybrid_retriever,
         )
     return Container(
         settings=settings,

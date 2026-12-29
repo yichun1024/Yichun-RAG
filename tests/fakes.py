@@ -52,6 +52,12 @@ class FakeChatModel:
     def __init__(self, answer: str = "根据资料回答：这是测试答案 [1]") -> None:
         self.answer = answer
         self.calls: list[dict[str, Any]] = []
+        self.rerank_calls: list[dict[str, Any]] = []
+
+    async def rerank(self, query: str, documents: Sequence[str], top_n: int) -> list[tuple[int, float]]:
+        self.rerank_calls.append({"query": query, "documents": list(documents), "top_n": top_n})
+        count = min(top_n, len(documents))
+        return [(index, float(count - index)) for index in range(count)]
 
     async def chat(
         self,
