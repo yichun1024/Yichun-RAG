@@ -18,6 +18,7 @@ from rag_service.domain.models import (
 )
 from rag_service.domain.ports import Embedder, KeywordStore
 from rag_service.ingestion.cleaner import DocumentCleaner
+from rag_service.ingestion.multimodal import PdfMultimodalProcessor
 from rag_service.ingestion.readers import ReaderRegistry, default_registry
 from rag_service.ingestion.splitters import build_splitter
 
@@ -62,6 +63,7 @@ class IngestionService:
         splitter: str = "overlap",
         chunk_size: int = 500,
         chunk_overlap: int = 50,
+        multimodal_processor: PdfMultimodalProcessor | None = None,
     ) -> None:
         self.repository = repository
         self.embedder = embedder
@@ -71,6 +73,7 @@ class IngestionService:
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
         self._keyword_ready = False
+        self.multimodal_processor = multimodal_processor
 
     async def ingest_bytes(
         self,
@@ -115,7 +118,10 @@ class IngestionService:
             await self.repository.create(record)
 
         try:
-            parsed = self.reader_registry.read(data, file_name)
+            if self.multimodal_processor is not None and file_name.lower().endswith(".pdf"):
+                parsed = await self.multimodal_processor.process_pdf(data, file_name)
+            else:
+                parsed = self.reader_registry.read(data, file_name)
             cleaned = DocumentCleaner.clean_documents(parsed)
             if not cleaned or all(not document.text.strip() for document in cleaned):
                 raise BadRequestError("No extractable text found in file")

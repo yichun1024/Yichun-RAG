@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     rag_chunk_overlap: int = 50
     rag_splitter: str = "overlap"
     rag_rerank_enabled: bool = True
+    multimodal_pdf_enabled: bool = False
     rag_citation_enabled: bool = True
     rag_max_context_chars: int = 8000
     rag_max_history_turns: int = 6

@@ -15,6 +15,7 @@ from rag_service.infrastructure.graph import Neo4jGraphStore
 from rag_service.infrastructure.keyword import ElasticsearchKeywordStore
 from rag_service.infrastructure.llm import DashScopeClient
 from rag_service.infrastructure.storage import MinioObjectStorage
+from rag_service.ingestion.multimodal import PdfMultimodalProcessor
 from rag_service.ingestion.pipeline import IngestionService
 from rag_service.retrieval.hybrid import HybridRetriever
 from rag_service.retrieval.rerank import RerankRetriever
@@ -116,6 +117,9 @@ def build_container(settings: Settings) -> Container:
     if llm is not None:
         if settings.keyword_enabled:
             keyword_store = ElasticsearchKeywordStore(url=settings.elasticsearch_url, index_name=settings.es_index)
+        multimodal_processor = None
+        if settings.multimodal_pdf_enabled:
+            multimodal_processor = PdfMultimodalProcessor(vision_model=llm, object_storage=object_storage)
         ingestion = IngestionService(
             repository=repository,
             embedder=llm,
@@ -123,6 +127,7 @@ def build_container(settings: Settings) -> Container:
             splitter=settings.rag_splitter,
             chunk_size=settings.rag_chunk_size,
             chunk_overlap=settings.rag_chunk_overlap,
+            multimodal_processor=multimodal_processor,
         )
         vector_retriever = VectorRetriever(embedder=llm, vector_store=repository)
         query_router = QueryRouter(llm)
