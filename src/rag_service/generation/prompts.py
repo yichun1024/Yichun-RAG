@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import html
+import re
 from collections.abc import Sequence
 
 from rag_service.domain.models import ChatMessage, ScoredChunk, SourceRef
 
 NO_ANSWER = "没有找到相关信息"
+
+_IMAGE_TAG_RE = re.compile(r"<image\b([^>]*?)(?:/>|>(.*?)</image>)", re.DOTALL)
+_ATTR_RE = re.compile(r'(\w+)\s*=\s*"([^"]*)"')
+MULTIMODAL_EXTRA = (
+    "\n4. 参考资料中可能包含图片链接。若图片与问题相关，请使用 Markdown 图片语法 ![图片描述](URL) 展示，"
+    "不要重复输出同一张图片，也不要编造图片地址。"
+)
 
 SYSTEM_PROMPT = """你是严谨的企业知识库问答助手。请仅依据提供的参考资料回答用户问题，不要编造不存在的制度、数据或事实。
 要求：
@@ -55,19 +64,38 @@ def build_context(
     return "\n\n".join(blocks), sources
 
 
+def render_image_tags(text: str) -> str:
+    """Convert `<image src=... description=...>` tags into Markdown images."""
+
+    def replace(match: re.Match[str]) -> str:
+        attrs = dict(_ATTR_RE.findall(match.group(1)))
+        src = html.unescape(attrs.get("src", "")).strip()
+        description = html.unescape(attrs.get("description", "")).strip() or "图片"
+        if not src:
+            return match.group(0)
+        return f"![{description}]({src})"
+
+    return _IMAGE_TAG_RE.sub(replace, text)
+
+
 def build_messages(
     question: str,
     context: str,
     *,
     history: Sequence[ChatMessage] | None = None,
     max_history_turns: int = 6,
+    multimodal: bool = False,
 ) -> list[ChatMessage]:
-    messages: list[ChatMessage] = [ChatMessage(role="system", content=SYSTEM_PROMPT)]
+    system_prompt = SYSTEM_PROMPT + (MULTIMODAL_EXTRA if multimodal else "")
+    messages: list[ChatMessage] = [ChatMessage(role="system", content=system_prompt)]
+    if multimodal and context:
+        context = render_image_tags(context)
     if history:
         trimmed = list(history)[-max_history_turns * 2 :]
         messages.extend(trimmed)
+    hint = "\n资料中的图片已转换为 Markdown 图片链接，请在相关时展示。" if multimodal else ""
     user_content = (
-        f"参考资料：\n{context}\n\n用户问题：{question}\n\n请基于以上参考资料回答问题，并在引用处标注来源编号。"
+        f"参考资料：\n{context}\n\n用户问题：{question}\n\n请基于以上参考资料回答问题，并在引用处标注来源编号。{hint}"
         if context
         else f"用户问题：{question}\n\n（没有检索到参考资料，请直接回答“没有找到相关信息”。）"
     )

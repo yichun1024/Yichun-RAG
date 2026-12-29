@@ -104,7 +104,13 @@ class RagService:
         if not chunks:
             return AnswerResult(answer=NO_ANSWER, sources=[], mode=mode)
         context, sources = build_context(chunks, max_chars=self.max_context_chars)
-        messages = build_messages(effective, context, history=history, max_history_turns=self.max_history_turns)
+        messages = build_messages(
+            effective,
+            context,
+            history=history,
+            max_history_turns=self.max_history_turns,
+            multimodal=get_preset(mode).multimodal,
+        )
         result = await self.chat_model.chat(messages)
         return AnswerResult(
             answer=result.content.strip(),
@@ -142,7 +148,13 @@ class RagService:
             "sources": [source.model_dump(mode="json") for source in sources],
             "mode": mode,
         }
-        messages = build_messages(effective, context, history=history, max_history_turns=self.max_history_turns)
+        messages = build_messages(
+            effective,
+            context,
+            history=history,
+            max_history_turns=self.max_history_turns,
+            multimodal=get_preset(mode).multimodal,
+        )
         try:
             async for token in self.chat_model.stream_chat(messages):
                 if token:
