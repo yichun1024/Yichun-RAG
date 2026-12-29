@@ -2,6 +2,7 @@
 
 from rag_service.core.config import Settings
 from rag_service.core.container import Container
+from rag_service.generation.rag import RagService
 from rag_service.ingestion.pipeline import IngestionService
 from rag_service.retrieval.vector import VectorRetriever
 from tests.fakes import FakeChatModel, HashEmbedder, InMemoryRepository
@@ -23,11 +24,14 @@ def fake_container(
             chunk_overlap=10,
         )
     llm = FakeChatModel() if with_chat else None
+    retriever = VectorRetriever(embedder=embedder, vector_store=repository)
+    rag_service = RagService(retriever=retriever, chat_model=llm) if llm is not None else None
     return Container(
         settings=settings,
         database=None,
         repository=repository,
         llm=llm,  # type: ignore[arg-type]
         ingestion=ingestion,
-        vector_retriever=VectorRetriever(embedder=embedder, vector_store=repository),
+        vector_retriever=retriever,
+        rag_service=rag_service,
     )

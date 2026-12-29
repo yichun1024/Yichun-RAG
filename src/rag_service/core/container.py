@@ -5,6 +5,7 @@ from typing import Any
 
 from rag_service.core.config import Settings
 from rag_service.core.exceptions import ServiceUnavailableError
+from rag_service.generation.rag import RagService
 from rag_service.infrastructure.db.repository import PostgresRepository
 from rag_service.infrastructure.db.session import Database
 from rag_service.infrastructure.llm import DashScopeClient
@@ -81,6 +82,7 @@ def build_container(settings: Settings) -> Container:
         )
     ingestion: IngestionService | None = None
     vector_retriever: VectorRetriever | None = None
+    rag_service: RagService | None = None
     if llm is not None:
         ingestion = IngestionService(
             repository=repository,
@@ -90,6 +92,14 @@ def build_container(settings: Settings) -> Container:
             chunk_overlap=settings.rag_chunk_overlap,
         )
         vector_retriever = VectorRetriever(embedder=llm, vector_store=repository)
+        rag_service = RagService(
+            retriever=vector_retriever,
+            chat_model=llm,
+            top_k=settings.rag_top_k,
+            threshold=settings.rag_threshold,
+            max_context_chars=settings.rag_max_context_chars,
+            max_history_turns=settings.rag_max_history_turns,
+        )
     return Container(
         settings=settings,
         database=database,
@@ -97,4 +107,5 @@ def build_container(settings: Settings) -> Container:
         llm=llm,
         ingestion=ingestion,
         vector_retriever=vector_retriever,
+        rag_service=rag_service,
     )
