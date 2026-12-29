@@ -9,6 +9,7 @@ from rag_service.api.graph import router as graph_router
 from rag_service.api.metadata import router as metadata_router
 from rag_service.api.retrieval import router as retrieval_router
 from rag_service.api.routing import router as routing_router
+from rag_service.api.sql import router as sql_router
 
 api_router = APIRouter()
 api_router.include_router(debug_router)
@@ -18,3 +19,4 @@ api_router.include_router(chat_router)
 api_router.include_router(routing_router)
 api_router.include_router(metadata_router)
 api_router.include_router(graph_router)
+api_router.include_router(sql_router)
