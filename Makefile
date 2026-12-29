@@ -1,23 +1,29 @@
 .PHONY: install lint format typecheck test check run
 
+ifeq ($(OS),Windows_NT)
+PY := .venv/Scripts/python.exe
+else
+PY := .venv/bin/python
+endif
+
 install:
 	uv sync
 
 lint:
-	uv run ruff check .
-	uv run ruff format --check .
+	$(PY) -m ruff check .
+	$(PY) -m ruff format --check .
 
 format:
-	uv run ruff format .
-	uv run ruff check --fix .
+	$(PY) -m ruff format .
+	$(PY) -m ruff check --fix .
 
 typecheck:
-	uv run mypy src
+	$(PY) -m mypy src
 
 test:
-	uv run pytest -m "not integration"
+	$(PY) -m pytest -m "not integration"
 
 check: lint typecheck test
 
 run:
-	uv run uvicorn rag_service.main:app --host 0.0.0.0 --port 8001 --reload
+	$(PY) -m uvicorn rag_service.main:app --host 0.0.0.0 --port 8001 --reload
