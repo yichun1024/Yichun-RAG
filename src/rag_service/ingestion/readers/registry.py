@@ -34,6 +34,7 @@ class ReaderRegistry:
 
 
 def default_registry() -> ReaderRegistry:
+    from rag_service.ingestion.readers.docx_reader import DocxReader
     from rag_service.ingestion.readers.html_reader import HtmlReader
     from rag_service.ingestion.readers.json_reader import JsonReader
     from rag_service.ingestion.readers.markdown_reader import MarkdownReader
@@ -41,6 +42,6 @@ def default_registry() -> ReaderRegistry:
     from rag_service.ingestion.readers.text_reader import TextReader
 
     registry = ReaderRegistry()
-    for reader in (TextReader(), MarkdownReader(), JsonReader(), HtmlReader(), PdfReader()):
+    for reader in (TextReader(), MarkdownReader(), JsonReader(), HtmlReader(), PdfReader(), DocxReader()):
         registry.register(reader)
     return registry
