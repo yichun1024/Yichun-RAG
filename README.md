@@ -1,26 +1,63 @@
 # Yichun-RAG
 
-Enterprise-grade Retrieval-Augmented Generation (RAG) service in Python.
+Enterprise-grade Retrieval-Augmented Generation (RAG) service in Python, migrated and re-architected from a
+Java/Spring AI RAG module.
 
-> 从 Java 版 RAG 模块迁移并重构：文档解析与清洗、多种分块策略、向量/关键词/混合检索、
-> RRF 融合与重排、查询改写、可编排 Pipeline、GraphRAG、Text2SQL、多模态问答，
-> 以及鉴权、限流、可观测性、离线评估等企业级能力。
+Capabilities: multi-format document ingestion, CJK-aware cleaning, multiple chunking strategies, vector/keyword/hybrid
+retrieval, RRF fusion + rerank, query understanding, composable RAG pipelines, GraphRAG, Text2SQL, multimodal QA,
+plus API-key auth, rate limiting, observability, degradation and offline evaluation.
 
-This repository is built incrementally; every commit is a runnable, tested increment.
+Every commit on `main` is a runnable, tested increment. See `CHANGELOG.md` for the commit-level history.
 
-## Status
+## Quick start
 
-- [ ] P0 Engineering foundation
-- [ ] P1 Domain models and adapters
-- [ ] P2 Document readers and cleaning
-- [ ] P3 Chunking strategies
-- [ ] P4 Ingestion pipeline and MVP QA
-- [ ] P5 Query understanding
-- [ ] P6 Hybrid retrieval and rerank
-- [ ] P7 Composable RAG and routing
-- [ ] P8 GraphRAG and Text2SQL
-- [ ] P9 Multimodal
-- [ ] P10 Enterprise hardening and release
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/). Optional infra for full features: PostgreSQL + pgvector,
+Elasticsearch 8 with IK, Neo4j, MinIO, Redis.
+
+```bash
+cp .env.example .env         # then set DASHSCOPE_API_KEY etc.
+uv sync                       # install runtime + dev dependencies
+uv run pytest -m "not integration"
+uv run uvicorn rag_service.main:app --port 8001
+```
+
+Open http://localhost:8001/docs for the OpenAPI UI. Health: `GET /health/live`, `GET /health/ready`.
+
+> On Windows, if `uv run` cannot launch the venv interpreter, create the venv with `python -m venv .venv`, install
+> with `uv pip install --python .venv/Scripts/python.exe -e .`, and use `make <target>` which calls the venv python.
+
+## Architecture
+
+```text
+HTTP (FastAPI)
+  └─ api/v1 routers ──► application services ──► domain models + ports
+                                                   ├─ llm (DashScope chat / embedding / rerank / vision)
+                                                   ├─ vector store (PostgreSQL + pgvector)
+                                                   ├─ keyword store (Elasticsearch + IK)
+                                                   ├─ graph store (Neo4j)
+                                                   ├─ object storage (MinIO)
+                                                   └─ cache / jobs (Redis)
+```
+
+- `src/rag_service/core` — settings, logging, errors, response envelope, middleware, security
+- `src/rag_service/domain` — Pydantic models and adapter protocols (ports)
+- `src/rag_service/ingestion` — readers, cleaner, splitters, pipeline
+- `src/rag_service/retrieval` — vector, keyword, hybrid, fusion, rerank, rewrite, router
+- `src/rag_service/generation` — prompts, answer pipeline, text2sql, graphrag
+- `src/rag_service/infrastructure` — concrete adapters
+- `tests/` — unit tests and integration tests (`-m integration` needs live services)
+
+Detailed design: `docs/architecture.md`.
+
+## Development
+
+```bash
+make check     # lint + mypy + unit tests
+make test      # unit tests only
+make run       # dev server on :8001
+```
+
+Commit convention: Conventional Commits (`feat(scope): ...`). Each milestone is tagged (`v0.1.0` … `v1.0.0`).
 
 ## License
 
