@@ -70,6 +70,7 @@ class IngestionService:
         self.splitter = splitter
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
+        self._keyword_ready = False
 
     async def ingest_bytes(
         self,
@@ -157,11 +158,7 @@ class IngestionService:
 
             keyword_indexed = bool(self.keyword_store)
             if self.keyword_store is not None:
-                try:
-                    await self.keyword_store.index_chunks(chunks)
-                except Exception:
-                    keyword_indexed = False
-                    logger.exception("keyword_index_failed", document_id=document_id)
+                keyword_indexed = await self._index_keyword(document_id, chunks)
 
             await self.repository.update_status(
                 document_id,
@@ -187,6 +184,20 @@ class IngestionService:
             await self.repository.update_status(document_id, DocumentStatus.FAILED, error=str(exc)[:500])
             logger.warning("document_ingest_failed", document_id=document_id, error=str(exc))
             raise
+
+    async def _index_keyword(self, document_id: str, chunks: list[Chunk]) -> bool:
+        if self.keyword_store is None:
+            return False
+        for attempt in range(2):
+            try:
+                if not self._keyword_ready:
+                    await self.keyword_store.ensure_index()
+                    self._keyword_ready = True
+                await self.keyword_store.index_chunks(chunks)
+                return True
+            except Exception:
+                logger.exception("keyword_index_failed", document_id=document_id, attempt=attempt + 1)
+        return False
 
     async def delete_document(self, document_id: str) -> bool:
         record = await self.repository.get(document_id)

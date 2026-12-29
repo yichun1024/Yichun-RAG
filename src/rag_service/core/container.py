@@ -8,6 +8,7 @@ from rag_service.core.exceptions import ServiceUnavailableError
 from rag_service.generation.rag import RagService
 from rag_service.infrastructure.db.repository import PostgresRepository
 from rag_service.infrastructure.db.session import Database
+from rag_service.infrastructure.keyword import ElasticsearchKeywordStore
 from rag_service.infrastructure.llm import DashScopeClient
 from rag_service.ingestion.pipeline import IngestionService
 from rag_service.retrieval.vector import VectorRetriever
@@ -81,12 +82,16 @@ def build_container(settings: Settings) -> Container:
             max_retries=settings.max_retries,
         )
     ingestion: IngestionService | None = None
+    keyword_store: ElasticsearchKeywordStore | None = None
     vector_retriever: VectorRetriever | None = None
     rag_service: RagService | None = None
     if llm is not None:
+        if settings.keyword_enabled:
+            keyword_store = ElasticsearchKeywordStore(url=settings.elasticsearch_url, index_name=settings.es_index)
         ingestion = IngestionService(
             repository=repository,
             embedder=llm,
+            keyword_store=keyword_store,
             splitter=settings.rag_splitter,
             chunk_size=settings.rag_chunk_size,
             chunk_overlap=settings.rag_chunk_overlap,
@@ -106,6 +111,7 @@ def build_container(settings: Settings) -> Container:
         repository=repository,
         llm=llm,
         ingestion=ingestion,
+        keyword_store=keyword_store,
         vector_retriever=vector_retriever,
         rag_service=rag_service,
     )
