@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from rag_service.api.deps import get_container, get_request_id
 from rag_service.api.schemas import RetrievalRequest
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/retrieval", tags=["retrieval"])
 @router.post("/search")
 async def search(
     payload: RetrievalRequest,
+    request: Request,
     container: Container = Depends(get_container),
     request_id: str | None = Depends(get_request_id),
 ):
@@ -51,6 +52,9 @@ async def search(
         threshold=threshold,
         filters=filters,
     )
+    metrics = getattr(request.app.state, "metrics", None)
+    if metrics is not None:
+        metrics.record_retrieval(payload.mode, len(hits))
     data = {
         "query": payload.query,
         "mode": payload.mode,

@@ -4,7 +4,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from rag_service.api import health
@@ -15,6 +15,7 @@ from rag_service.core.errors import register_exception_handlers
 from rag_service.core.logging import configure_logging, get_logger
 from rag_service.core.middleware import RequestContextMiddleware
 from rag_service.core.security import InMemoryRateLimiter, enforce_rate_limit, verify_api_key
+from rag_service.observability.metrics import PROMETHEUS_CONTENT_TYPE, Metrics
 
 
 @asynccontextmanager
@@ -42,6 +43,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     app.state.settings = settings
     app.state.container = container or build_container(settings)
     app.state.rate_limiter = InMemoryRateLimiter(settings.rate_limit_rpm)
+    app.state.metrics = Metrics()
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -57,6 +59,10 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         prefix=settings.api_prefix,
         dependencies=[Depends(verify_api_key), Depends(enforce_rate_limit)],
     )
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics_endpoint() -> Response:
+        return Response(content=app.state.metrics.render(), media_type=PROMETHEUS_CONTENT_TYPE)
 
     @app.get("/", include_in_schema=False)
     async def index(request: Request):

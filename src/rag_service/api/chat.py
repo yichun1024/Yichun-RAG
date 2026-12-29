@@ -3,7 +3,7 @@
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from rag_service.api.deps import get_container, get_request_id
@@ -40,6 +40,7 @@ async def list_presets(request_id: str | None = Depends(get_request_id)):
 @router.post("")
 async def chat(
     payload: ChatRequest,
+    request: Request,
     container: Container = Depends(get_container),
     request_id: str | None = Depends(get_request_id),
 ):
@@ -79,4 +80,7 @@ async def chat(
         history=history,
         mode=payload.mode,
     )
+    metrics = getattr(request.app.state, "metrics", None)
+    if metrics is not None:
+        metrics.record_llm_usage(payload.mode, result.usage)
     return success_response(result.model_dump(mode="json"), request_id=request_id)
