@@ -11,6 +11,8 @@ from rag_service.infrastructure.db.session import Database
 from rag_service.infrastructure.keyword import ElasticsearchKeywordStore
 from rag_service.infrastructure.llm import DashScopeClient
 from rag_service.ingestion.pipeline import IngestionService
+from rag_service.retrieval.hybrid import HybridRetriever
+from rag_service.retrieval.rerank import RerankRetriever
 from rag_service.retrieval.vector import VectorRetriever
 
 
@@ -22,6 +24,8 @@ class Container:
     llm: DashScopeClient | None = None
     ingestion: IngestionService | None = None
     vector_retriever: Any = None
+    hybrid_retriever: Any = None
+    rerank_retriever: Any = None
     rag_service: Any = None
     keyword_store: Any = None
     graph_store: Any = None
@@ -84,6 +88,8 @@ def build_container(settings: Settings) -> Container:
     ingestion: IngestionService | None = None
     keyword_store: ElasticsearchKeywordStore | None = None
     vector_retriever: VectorRetriever | None = None
+    hybrid_retriever: HybridRetriever | None = None
+    rerank_retriever: RerankRetriever | None = None
     rag_service: RagService | None = None
     if llm is not None:
         if settings.keyword_enabled:
@@ -97,8 +103,25 @@ def build_container(settings: Settings) -> Container:
             chunk_overlap=settings.rag_chunk_overlap,
         )
         vector_retriever = VectorRetriever(embedder=llm, vector_store=repository)
+        if keyword_store is not None:
+            hybrid_retriever = HybridRetriever(
+                embedder=llm,
+                vector_store=repository,
+                keyword_store=keyword_store,
+                top_k=settings.rag_top_k,
+                threshold=settings.rag_threshold,
+                candidate_k=settings.rag_candidate_k,
+            )
+        base_retriever = hybrid_retriever or vector_retriever
+        rerank_retriever = RerankRetriever(
+            base_retriever=base_retriever,
+            reranker=llm,
+            top_k=settings.rag_top_k,
+            candidate_k=settings.rag_candidate_k,
+            enabled=settings.rag_rerank_enabled,
+        )
         rag_service = RagService(
-            retriever=vector_retriever,
+            retriever=rerank_retriever,
             chat_model=llm,
             top_k=settings.rag_top_k,
             threshold=settings.rag_threshold,
@@ -113,5 +136,7 @@ def build_container(settings: Settings) -> Container:
         ingestion=ingestion,
         keyword_store=keyword_store,
         vector_retriever=vector_retriever,
+        hybrid_retriever=hybrid_retriever,
+        rerank_retriever=rerank_retriever,
         rag_service=rag_service,
     )
