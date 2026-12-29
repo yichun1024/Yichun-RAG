@@ -192,6 +192,28 @@ class InMemoryRepository:
         return len(self.chunks.pop(document_id, []))
 
 
+class ScriptedChatModel(FakeChatModel):
+    """Chat model double that returns scripted responses in order."""
+
+    def __init__(self, responses: Sequence[str]) -> None:
+        super().__init__(answer="")
+        self.responses = list(responses)
+
+    async def chat(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        model: str | None = None,
+        temperature: float = 0.1,
+        top_p: float = 0.8,
+        max_tokens: int | None = None,
+    ) -> ChatResult:
+        self.calls.append({"messages": list(messages), "model": model})
+        if not self.responses:
+            raise AssertionError("ScriptedChatModel ran out of responses")
+        return ChatResult(content=self.responses.pop(0), usage={}, model=model or "scripted")
+
+
 class FakeKeywordStore:
     """Simple keyword store using substring/token overlap for unit tests."""
 
