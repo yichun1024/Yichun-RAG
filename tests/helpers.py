@@ -3,6 +3,7 @@
 from rag_service.core.config import Settings
 from rag_service.core.container import Container
 from rag_service.generation.rag import RagService
+from rag_service.infrastructure.jobs import JobManager
 from rag_service.ingestion.pipeline import IngestionService
 from rag_service.retrieval.hybrid import HybridRetriever
 from rag_service.retrieval.router import QueryRouter
@@ -36,6 +37,7 @@ def fake_container(
             chunk_overlap=10,
             cache=cache,
         )
+    job_manager = JobManager(ingestion=ingestion) if ingestion is not None else None
     llm = llm if llm is not None else (FakeChatModel() if with_chat else None)
     retriever = VectorRetriever(embedder=embedder, vector_store=repository)
     hybrid = None
@@ -70,6 +72,7 @@ def fake_container(
         repository=repository,
         llm=llm,  # type: ignore[arg-type]
         ingestion=ingestion,
+        job_manager=job_manager,
         keyword_store=keyword_store,
         object_storage=object_storage,
         cache=cache,

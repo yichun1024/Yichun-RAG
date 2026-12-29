@@ -13,6 +13,7 @@ from rag_service.infrastructure.cache import RedisCache
 from rag_service.infrastructure.db.repository import PostgresRepository
 from rag_service.infrastructure.db.session import Database
 from rag_service.infrastructure.graph import Neo4jGraphStore
+from rag_service.infrastructure.jobs import JobManager, RedisJobStore
 from rag_service.infrastructure.keyword import ElasticsearchKeywordStore
 from rag_service.infrastructure.llm import DashScopeClient
 from rag_service.infrastructure.storage import MinioObjectStorage
@@ -69,6 +70,8 @@ class Container:
     async def close(self) -> None:
         if self.llm is not None and hasattr(self.llm, "close"):
             await self.llm.close()
+        if self.job_manager is not None and hasattr(self.job_manager, "shutdown"):
+            await self.job_manager.shutdown()
         if self.cache is not None and hasattr(self.cache, "close"):
             await self.cache.close()
         if self.keyword_store is not None and hasattr(self.keyword_store, "close"):
@@ -98,6 +101,7 @@ def build_container(settings: Settings) -> Container:
             max_retries=settings.max_retries,
         )
     ingestion: IngestionService | None = None
+    job_manager: JobManager | None = None
     keyword_store: ElasticsearchKeywordStore | None = None
     cache: RedisCache | None = (
         RedisCache(url=settings.redis_url, default_ttl=settings.cache_ttl_seconds) if settings.cache_enabled else None
@@ -134,6 +138,8 @@ def build_container(settings: Settings) -> Container:
             multimodal_processor=multimodal_processor,
             cache=cache,
         )
+        job_store = RedisJobStore(url=settings.redis_url) if settings.cache_enabled else None
+        job_manager = JobManager(ingestion=ingestion, store=job_store)
         vector_retriever = VectorRetriever(embedder=llm, vector_store=repository)
         query_router = QueryRouter(llm)
         graph_store = Neo4jGraphStore(
@@ -181,6 +187,7 @@ def build_container(settings: Settings) -> Container:
         repository=repository,
         llm=llm,
         ingestion=ingestion,
+        job_manager=job_manager,
         keyword_store=keyword_store,
         object_storage=object_storage,
         cache=cache,
