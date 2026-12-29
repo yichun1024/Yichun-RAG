@@ -50,7 +50,7 @@ class Container:
         return self.vector_retriever
 
     async def close(self) -> None:
-        if self.llm is not None:
+        if self.llm is not None and hasattr(self.llm, "close"):
             await self.llm.close()
         if self.cache is not None and hasattr(self.cache, "close"):
             await self.cache.close()

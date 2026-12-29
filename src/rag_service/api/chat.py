@@ -1,0 +1,59 @@
+"""RAG chat endpoint with optional SSE streaming."""
+
+import json
+from collections.abc import AsyncIterator
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+
+from rag_service.api.deps import get_container, get_request_id
+from rag_service.api.schemas import ChatRequest
+from rag_service.core.container import Container
+from rag_service.core.response import success_response
+from rag_service.domain.models import ChatMessage
+
+router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+@router.post("")
+async def chat(
+    payload: ChatRequest,
+    container: Container = Depends(get_container),
+    request_id: str | None = Depends(get_request_id),
+):
+    rag = container.require_rag()
+    settings = container.settings
+    history = (
+        [ChatMessage(role=item.role, content=item.content) for item in payload.history] if payload.history else None
+    )
+    top_k = payload.top_k or settings.rag_top_k
+    threshold = settings.rag_threshold if payload.threshold is None else payload.threshold
+
+    if payload.stream:
+
+        async def event_stream() -> AsyncIterator[str]:
+            async for event in rag.stream_answer(
+                payload.question,
+                top_k=top_k,
+                threshold=threshold,
+                filters=payload.filters,
+                history=history,
+                mode=payload.mode,
+            ):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Request-ID": request_id or ""},
+        )
+
+    result = await rag.answer(
+        payload.question,
+        top_k=top_k,
+        threshold=threshold,
+        filters=payload.filters,
+        history=history,
+        mode=payload.mode,
+    )
+    return success_response(result.model_dump(mode="json"), request_id=request_id)

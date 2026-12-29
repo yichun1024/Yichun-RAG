@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 from rag_service.domain.models import AnswerResult, ChatMessage, ScoredChunk
@@ -65,3 +65,35 @@ class RagService:
             mode=mode,
             usage=result.usage,
         )
+
+    async def stream_answer(
+        self,
+        question: str,
+        *,
+        top_k: int | None = None,
+        threshold: float | None = None,
+        filters: dict[str, Any] | None = None,
+        history: Sequence[ChatMessage] | None = None,
+        mode: str = "naive",
+    ) -> AsyncIterator[dict[str, Any]]:
+        chunks = await self.retrieve(question, top_k=top_k, threshold=threshold, filters=filters)
+        if not chunks:
+            yield {"type": "sources", "sources": [], "mode": mode}
+            yield {"type": "token", "content": NO_ANSWER}
+            yield {"type": "done", "mode": mode, "usage": {}}
+            return
+        context, sources = build_context(chunks, max_chars=self.max_context_chars)
+        yield {
+            "type": "sources",
+            "sources": [source.model_dump(mode="json") for source in sources],
+            "mode": mode,
+        }
+        messages = build_messages(question, context, history=history, max_history_turns=self.max_history_turns)
+        try:
+            async for token in self.chat_model.stream_chat(messages):
+                if token:
+                    yield {"type": "token", "content": token}
+        except Exception as exc:
+            yield {"type": "error", "message": str(exc)}
+            return
+        yield {"type": "done", "mode": mode, "usage": {}}
