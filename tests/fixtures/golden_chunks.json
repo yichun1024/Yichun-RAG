@@ -1,0 +1,240 @@
+{
+  "overlap": {
+    "input": "第一句内容。第二句内容。第三句内容。第四句内容。第五句内容。第六句内容。",
+    "params": {
+      "chunk_size": 20,
+      "overlap": 5
+    },
+    "expected": [
+      {
+        "text": "第一句内容。第二句内容。第三句内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 20,
+          "overlap": 5
+        }
+      },
+      {
+        "text": "三句内容。第四句内容。第五句内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 20,
+          "overlap": 5
+        }
+      },
+      {
+        "text": "五句内容。第六句内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 20,
+          "overlap": 5
+        }
+      }
+    ]
+  },
+  "recursive": {
+    "input": "第一句内容。第二句内容。第三句内容。第四句内容。第五句内容。第六句内容。",
+    "params": {
+      "chunk_size": 18,
+      "overlap": 4
+    },
+    "expected": [
+      {
+        "text": "第一句内容。第二句内容。第三句内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 18,
+          "overlap": 4,
+          "splitter": "recursive"
+        }
+      },
+      {
+        "text": "句内容。第四句内容。第五句内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 18,
+          "overlap": 4,
+          "splitter": "recursive"
+        }
+      },
+      {
+        "text": "句内容。第六句内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 18,
+          "overlap": 4,
+          "splitter": "recursive"
+        }
+      }
+    ]
+  },
+  "sentence": {
+    "input": "第一句内容。第二句内容。第三句内容。第四句内容。第五句内容。第六句内容。",
+    "params": {
+      "chunk_size": 18,
+      "overlap": 0
+    },
+    "expected": [
+      {
+        "text": "第一句内容。第二句内容。第三句内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "max_chars": 18,
+          "splitter": "sentence"
+        }
+      },
+      {
+        "text": "第四句内容。第五句内容。第六句内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "max_chars": 18,
+          "splitter": "sentence"
+        }
+      }
+    ]
+  },
+  "markdown": {
+    "input": "# 标题\n正文一\n## 小节\n正文二\n正文三",
+    "params": {
+      "chunk_size": 500,
+      "overlap": 50
+    },
+    "expected": [
+      {
+        "text": "# 标题\n正文一",
+        "metadata": {
+          "file_name": "golden.txt",
+          "headers": {
+            "h1": "标题"
+          },
+          "heading_path": "h1: 标题",
+          "splitter": "markdown_header",
+          "heading": "标题"
+        }
+      },
+      {
+        "text": "## 小节\n正文二\n正文三",
+        "metadata": {
+          "file_name": "golden.txt",
+          "headers": {
+            "h1": "标题",
+            "h2": "小节"
+          },
+          "heading_path": "h1: 标题 > h2: 小节",
+          "splitter": "markdown_header",
+          "heading": "小节"
+        }
+      }
+    ]
+  },
+  "parent_child": {
+    "input": "第一条规则内容。第二条规则内容。第三条规则内容。第四条规则内容。第五条规则内容。第六条规则内容。",
+    "params": {
+      "chunk_size": 30,
+      "overlap": 5
+    },
+    "expected": [
+      {
+        "text": "第一条规则内容。第二条规则内容。第三条规则内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 30,
+          "overlap": 5,
+          "splitter": "parent_child",
+          "parent_index": 0,
+          "parent_text": "第一条规则内容。第二条规则内容。第三条规则内容。第四条规则内容。第五条规则内容。第六条规则内容。",
+          "parent_char_count": 48,
+          "parent_count": 1
+        }
+      },
+      {
+        "text": "规则内容。第四条规则内容。第五条规则内容。第六条规则内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 30,
+          "overlap": 5,
+          "splitter": "parent_child",
+          "parent_index": 0,
+          "parent_text": "第一条规则内容。第二条规则内容。第三条规则内容。第四条规则内容。第五条规则内容。第六条规则内容。",
+          "parent_char_count": 48,
+          "parent_count": 1
+        }
+      }
+    ]
+  },
+  "modal": {
+    "input": "开头文字介绍。开头文字介绍。开头文字介绍。<image src=\"https://x/a.png\" description=\"图\"></image>结尾文字内容。结尾文字内容。结尾文字内容。",
+    "params": {
+      "chunk_size": 36,
+      "overlap": 6
+    },
+    "expected": [
+      {
+        "text": "开头文字介绍。开头文字介绍。开头文字介绍。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 36,
+          "overlap": 6,
+          "splitter": "modal",
+          "images": []
+        }
+      },
+      {
+        "text": "<image src=\"https://x/a.png\" description=\"图\"></image>",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 36,
+          "overlap": 6,
+          "splitter": "modal",
+          "images": [
+            "https://x/a.png"
+          ]
+        }
+      },
+      {
+        "text": "结尾文字内容。结尾文字内容。结尾文字内容。",
+        "metadata": {
+          "file_name": "golden.txt",
+          "chunk_size": 36,
+          "overlap": 6,
+          "splitter": "modal",
+          "images": []
+        }
+      }
+    ]
+  },
+  "word_header": {
+    "input": "# 章\n内容一\n## 节\n内容二",
+    "params": {
+      "chunk_size": 500,
+      "overlap": 50
+    },
+    "expected": [
+      {
+        "text": "# 章\n内容一",
+        "metadata": {
+          "file_name": "golden.txt",
+          "headers": {
+            "h1": "章"
+          },
+          "heading_path": "h1: 章",
+          "splitter": "word_header",
+          "heading": "章"
+        }
+      },
+      {
+        "text": "## 节\n内容二",
+        "metadata": {
+          "file_name": "golden.txt",
+          "headers": {
+            "h1": "章",
+            "h2": "节"
+          },
+          "heading_path": "h1: 章 > h2: 节",
+          "splitter": "word_header",
+          "heading": "节"
+        }
+      }
+    ]
+  }
+}
