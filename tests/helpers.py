@@ -5,6 +5,7 @@ from rag_service.core.container import Container
 from rag_service.generation.rag import RagService
 from rag_service.ingestion.pipeline import IngestionService
 from rag_service.retrieval.hybrid import HybridRetriever
+from rag_service.retrieval.router import QueryRouter
 from rag_service.retrieval.vector import VectorRetriever
 from tests.fakes import FakeChatModel, FakeKeywordStore, HashEmbedder, InMemoryRepository
 
@@ -44,6 +45,7 @@ def fake_container(
             candidate_k=settings.rag_candidate_k,
         )
     rag_service = RagService(retriever=retriever, chat_model=llm, hybrid_retriever=hybrid) if llm is not None else None
+    query_router = QueryRouter(llm) if llm is not None else None
     return Container(
         settings=settings,
         database=None,
@@ -53,5 +55,6 @@ def fake_container(
         keyword_store=keyword_store,
         vector_retriever=retriever,
         hybrid_retriever=hybrid,
+        query_router=query_router,
         rag_service=rag_service,
     )

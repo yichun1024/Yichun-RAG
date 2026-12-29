@@ -13,6 +13,7 @@ from rag_service.infrastructure.llm import DashScopeClient
 from rag_service.ingestion.pipeline import IngestionService
 from rag_service.retrieval.hybrid import HybridRetriever
 from rag_service.retrieval.rerank import RerankRetriever
+from rag_service.retrieval.router import QueryRouter
 from rag_service.retrieval.vector import VectorRetriever
 
 
@@ -26,6 +27,7 @@ class Container:
     vector_retriever: Any = None
     hybrid_retriever: Any = None
     rerank_retriever: Any = None
+    query_router: Any = None
     rag_service: Any = None
     keyword_store: Any = None
     graph_store: Any = None
@@ -90,6 +92,7 @@ def build_container(settings: Settings) -> Container:
     vector_retriever: VectorRetriever | None = None
     hybrid_retriever: HybridRetriever | None = None
     rerank_retriever: RerankRetriever | None = None
+    query_router: QueryRouter | None = None
     rag_service: RagService | None = None
     if llm is not None:
         if settings.keyword_enabled:
@@ -103,6 +106,7 @@ def build_container(settings: Settings) -> Container:
             chunk_overlap=settings.rag_chunk_overlap,
         )
         vector_retriever = VectorRetriever(embedder=llm, vector_store=repository)
+        query_router = QueryRouter(llm)
         if keyword_store is not None:
             hybrid_retriever = HybridRetriever(
                 embedder=llm,
@@ -139,5 +143,6 @@ def build_container(settings: Settings) -> Container:
         vector_retriever=vector_retriever,
         hybrid_retriever=hybrid_retriever,
         rerank_retriever=rerank_retriever,
+        query_router=query_router,
         rag_service=rag_service,
     )
