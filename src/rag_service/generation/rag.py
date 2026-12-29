@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
+from rag_service.core.logging import get_logger
 from rag_service.domain.models import AnswerResult, ChatMessage, ScoredChunk
 from rag_service.domain.ports import ChatModel
 from rag_service.generation.prompts import NO_ANSWER, build_context, build_messages
@@ -15,6 +18,8 @@ from rag_service.retrieval.pipeline import PRESETS, QueryPlanner, get_preset
 from rag_service.retrieval.rewrite import QueryRewriteService
 
 SUPPORTED_MODES = tuple(PRESETS)
+
+logger = get_logger("rag_service.rag")
 
 
 class RagService:
@@ -29,6 +34,8 @@ class RagService:
         max_history_turns: int = 6,
         rewriter: QueryRewriteService | None = None,
         hybrid_retriever: Any | None = None,
+        cache: Any | None = None,
+        cache_ttl: int = 3600,
     ) -> None:
         self.retriever = retriever
         self.hybrid_retriever = hybrid_retriever
@@ -39,6 +46,32 @@ class RagService:
         self.max_history_turns = max_history_turns
         self.rewriter = rewriter or QueryRewriteService(chat_model)
         self.planner = QueryPlanner(self.rewriter)
+        self.cache = cache
+        self.cache_ttl = cache_ttl
+
+    async def _cache_key(
+        self,
+        question: str,
+        *,
+        mode: str,
+        top_k: int,
+        threshold: float,
+        filters: dict[str, Any] | None,
+        history: Sequence[ChatMessage] | None,
+    ) -> str:
+        version = 0
+        if self.cache is not None:
+            version = await self.cache.get_version("corpus")
+        payload = {
+            "q": question,
+            "mode": mode,
+            "top_k": top_k,
+            "threshold": threshold,
+            "filters": filters or {},
+            "history": [message.model_dump() for message in history] if history else [],
+            "corpus_version": version,
+        }
+        return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
     async def retrieve(
         self,
@@ -93,6 +126,24 @@ class RagService:
         history: Sequence[ChatMessage] | None = None,
         mode: str = "naive",
     ) -> AnswerResult:
+        cache_key: str | None = None
+        if self.cache is not None:
+            try:
+                cache_key = await self._cache_key(
+                    question,
+                    mode=mode,
+                    top_k=top_k or self.top_k,
+                    threshold=self.threshold if threshold is None else threshold,
+                    filters=filters,
+                    history=history,
+                )
+                cached = await self.cache.get(cache_key)
+                if cached:
+                    return AnswerResult.model_validate_json(cached)
+            except Exception:
+                logger.warning("response_cache_read_failed", exc_info=True)
+                cache_key = None
+
         effective, chunks = await self._retrieve_for_mode(
             question,
             mode=mode,
@@ -112,12 +163,18 @@ class RagService:
             multimodal=get_preset(mode).multimodal,
         )
         result = await self.chat_model.chat(messages)
-        return AnswerResult(
+        answer = AnswerResult(
             answer=result.content.strip(),
             sources=sources,
             mode=mode,
             usage=result.usage,
         )
+        if self.cache is not None and cache_key is not None:
+            try:
+                await self.cache.set(cache_key, answer.model_dump_json(), ttl=self.cache_ttl)
+            except Exception:
+                logger.warning("response_cache_write_failed", exc_info=True)
+        return answer
 
     async def stream_answer(
         self,

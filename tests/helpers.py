@@ -19,6 +19,7 @@ def fake_container(
     llm=None,
     graph_store=None,
     object_storage=None,
+    cache=None,
 ) -> Container:
     settings = settings or Settings()
     repository = InMemoryRepository()
@@ -33,6 +34,7 @@ def fake_container(
             splitter="overlap",
             chunk_size=60,
             chunk_overlap=10,
+            cache=cache,
         )
     llm = llm if llm is not None else (FakeChatModel() if with_chat else None)
     retriever = VectorRetriever(embedder=embedder, vector_store=repository)
@@ -70,6 +72,7 @@ def fake_container(
         ingestion=ingestion,
         keyword_store=keyword_store,
         object_storage=object_storage,
+        cache=cache,
         vector_retriever=retriever,
         hybrid_retriever=hybrid,
         query_router=query_router,

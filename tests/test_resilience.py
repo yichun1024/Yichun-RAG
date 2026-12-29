@@ -1,4 +1,3 @@
-
 from rag_service.core.resilience import CircuitBreaker
 from rag_service.domain.models import ScoredChunk
 from rag_service.retrieval.hybrid import HybridRetriever

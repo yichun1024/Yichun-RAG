@@ -9,6 +9,7 @@ from rag_service.generation.ask_service import AskService
 from rag_service.generation.graphrag import GraphRagService
 from rag_service.generation.rag import RagService
 from rag_service.generation.text2sql import Text2SqlService
+from rag_service.infrastructure.cache import RedisCache
 from rag_service.infrastructure.db.repository import PostgresRepository
 from rag_service.infrastructure.db.session import Database
 from rag_service.infrastructure.graph import Neo4jGraphStore
@@ -98,6 +99,9 @@ def build_container(settings: Settings) -> Container:
         )
     ingestion: IngestionService | None = None
     keyword_store: ElasticsearchKeywordStore | None = None
+    cache: RedisCache | None = (
+        RedisCache(url=settings.redis_url, default_ttl=settings.cache_ttl_seconds) if settings.cache_enabled else None
+    )
     object_storage: MinioObjectStorage | None = MinioObjectStorage(
         endpoint=settings.minio_endpoint,
         access_key=settings.minio_access_key,
@@ -128,6 +132,7 @@ def build_container(settings: Settings) -> Container:
             chunk_size=settings.rag_chunk_size,
             chunk_overlap=settings.rag_chunk_overlap,
             multimodal_processor=multimodal_processor,
+            cache=cache,
         )
         vector_retriever = VectorRetriever(embedder=llm, vector_store=repository)
         query_router = QueryRouter(llm)
@@ -161,6 +166,8 @@ def build_container(settings: Settings) -> Container:
             max_context_chars=settings.rag_max_context_chars,
             max_history_turns=settings.rag_max_history_turns,
             hybrid_retriever=hybrid_retriever,
+            cache=cache,
+            cache_ttl=settings.cache_ttl_seconds,
         )
         ask_service = AskService(
             query_router=query_router,
@@ -176,6 +183,7 @@ def build_container(settings: Settings) -> Container:
         ingestion=ingestion,
         keyword_store=keyword_store,
         object_storage=object_storage,
+        cache=cache,
         vector_retriever=vector_retriever,
         hybrid_retriever=hybrid_retriever,
         rerank_retriever=rerank_retriever,

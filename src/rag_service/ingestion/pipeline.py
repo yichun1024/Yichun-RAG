@@ -64,6 +64,7 @@ class IngestionService:
         chunk_size: int = 500,
         chunk_overlap: int = 50,
         multimodal_processor: PdfMultimodalProcessor | None = None,
+        cache: Any | None = None,
     ) -> None:
         self.repository = repository
         self.embedder = embedder
@@ -74,6 +75,7 @@ class IngestionService:
         self.chunk_overlap = chunk_overlap
         self._keyword_ready = False
         self.multimodal_processor = multimodal_processor
+        self.cache = cache
 
     async def ingest_bytes(
         self,
@@ -180,6 +182,7 @@ class IngestionService:
                 },
             )
             logger.info("document_ingested", document_id=document_id, file_name=file_name, chunks=len(chunks))
+            await self._bump_corpus_version()
             return IngestResult(
                 document_id=document_id,
                 file_name=file_name,
@@ -205,6 +208,14 @@ class IngestionService:
                 logger.exception("keyword_index_failed", document_id=document_id, attempt=attempt + 1)
         return False
 
+    async def _bump_corpus_version(self) -> None:
+        if self.cache is None:
+            return
+        try:
+            await self.cache.bump_version("corpus")
+        except Exception:
+            logger.warning("cache_version_bump_failed", exc_info=True)
+
     async def delete_document(self, document_id: str) -> bool:
         record = await self.repository.get(document_id)
         if record is None:
@@ -215,4 +226,7 @@ class IngestionService:
                 await self.keyword_store.delete_document(document_id)
             except Exception:
                 logger.exception("keyword_delete_failed", document_id=document_id)
-        return await self.repository.delete(document_id)
+        deleted = await self.repository.delete(document_id)
+        if deleted:
+            await self._bump_corpus_version()
+        return deleted
