@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from rag_service.core.logging import get_logger
+from rag_service.core.resilience import CircuitBreaker
 from rag_service.domain.models import ScoredChunk
 from rag_service.domain.ports import Reranker
 
@@ -20,12 +21,14 @@ class RerankRetriever:
         top_k: int = 5,
         candidate_k: int = 20,
         enabled: bool = True,
+        breaker: CircuitBreaker | None = None,
     ) -> None:
         self.base_retriever = base_retriever
         self.reranker = reranker
         self.top_k = top_k
         self.candidate_k = candidate_k
         self.enabled = enabled
+        self.breaker = breaker or CircuitBreaker("rerank", failure_threshold=3, recovery_timeout=30.0)
 
     async def retrieve(
         self,
@@ -46,9 +49,14 @@ class RerankRetriever:
         )
         if len(candidates) <= 1:
             return candidates[:final_k]
+        if not self.breaker.allow_request():
+            logger.warning("rerank_circuit_open_degrade_to_recall_order")
+            return candidates[:final_k]
         try:
             ranked = await self.reranker.rerank(query, [chunk.text for chunk in candidates], top_n=final_k)
+            self.breaker.record_success()
         except Exception:
+            self.breaker.record_failure()
             logger.warning("rerank_failed_degrade_to_recall_order", exc_info=True)
             return candidates[:final_k]
 
