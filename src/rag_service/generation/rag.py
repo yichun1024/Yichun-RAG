@@ -6,14 +6,14 @@ import asyncio
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
-from rag_service.core.exceptions import BadRequestError
 from rag_service.domain.models import AnswerResult, ChatMessage, ScoredChunk
 from rag_service.domain.ports import ChatModel
 from rag_service.generation.prompts import NO_ANSWER, build_context, build_messages
 from rag_service.retrieval.fusion import dedupe_merge
+from rag_service.retrieval.pipeline import PRESETS, QueryPlanner, get_preset
 from rag_service.retrieval.rewrite import QueryRewriteService
 
-SUPPORTED_MODES = ("naive", "rewrite", "multi_query", "step_back", "decompose", "hybrid")
+SUPPORTED_MODES = tuple(PRESETS)
 
 
 class RagService:
@@ -37,6 +37,7 @@ class RagService:
         self.max_context_chars = max_context_chars
         self.max_history_turns = max_history_turns
         self.rewriter = rewriter or QueryRewriteService(chat_model)
+        self.planner = QueryPlanner(self.rewriter)
 
     async def retrieve(
         self,
@@ -63,34 +64,18 @@ class RagService:
         filters: dict[str, Any] | None,
         history: Sequence[ChatMessage] | None,
     ) -> tuple[str, list[ScoredChunk]]:
-        if mode not in SUPPORTED_MODES:
-            raise BadRequestError(f"Unknown chat mode: {mode}", details={"supported": list(SUPPORTED_MODES)})
-        effective = question.strip()
-        if mode in ("rewrite", "multi_query", "step_back", "decompose") or (mode == "hybrid" and history):
-            effective = await self.rewriter.rewrite_standalone(effective, history)
-        queries = [effective]
-        if mode == "decompose":
-            queries = await self.rewriter.decompose(effective)
-        elif mode == "multi_query":
-            queries = await self.rewriter.multi_query(effective)
-        elif mode == "step_back":
-            back = await self.rewriter.step_back(effective)
-            if back and back != effective:
-                queries = [effective, back]
-        queries = list(dict.fromkeys(query.strip() for query in queries if query and query.strip())) or [effective]
-
+        preset = get_preset(mode)
+        effective, queries, use_hybrid = await self.planner.plan(question, preset=preset, history=history)
         k = top_k or self.top_k
         resolved_threshold = self.threshold if threshold is None else threshold
-        target_retriever = (
-            self.hybrid_retriever if mode == "hybrid" and self.hybrid_retriever is not None else self.retriever
-        )
+        target_retriever = self.hybrid_retriever if use_hybrid and self.hybrid_retriever is not None else self.retriever
         if len(queries) == 1:
             return effective, await target_retriever.retrieve(
                 queries[0], top_k=k, threshold=resolved_threshold, filters=filters
             )
         result_lists = await asyncio.gather(
             *(
-                self.retriever.retrieve(query, top_k=k, threshold=resolved_threshold, filters=filters)
+                target_retriever.retrieve(query, top_k=k, threshold=resolved_threshold, filters=filters)
                 for query in queries
             )
         )
