@@ -12,8 +12,29 @@ from rag_service.core.container import Container
 from rag_service.core.response import success_response
 from rag_service.domain.models import ChatMessage
 from rag_service.retrieval.metadata import normalize_filters
+from rag_service.retrieval.pipeline import PRESETS
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+@router.get("/presets")
+async def list_presets(request_id: str | None = Depends(get_request_id)):
+    payload = {
+        "presets": [
+            {
+                "name": preset.name,
+                "description": preset.description,
+                "rewrite": preset.rewrite or preset.rewrite_with_history,
+                "multi_query": preset.multi_query,
+                "step_back": preset.step_back,
+                "decompose": preset.decompose,
+                "hybrid": preset.hybrid,
+                "multimodal": preset.multimodal,
+            }
+            for preset in PRESETS.values()
+        ]
+    }
+    return success_response(payload, request_id=request_id)
 
 
 @router.post("")
