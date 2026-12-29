@@ -40,6 +40,7 @@ Metrics: `GET /metrics`.
 > `make check` / `make run` which invoke the venv Python explicitly.
 
 Infrastructure with Docker: `docker compose up -d` (pgvector, Elasticsearch + IK, Neo4j, MinIO, Redis).
+Full stack including the API container: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`.
 
 ## API overview (`/api/v1`)
 
