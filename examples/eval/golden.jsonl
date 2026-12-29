@@ -1,0 +1,6 @@
+{"id": "q1", "question": "员工入职满一年有几天年假？", "relevant_documents": ["employee_handbook.md"]}
+{"id": "q2", "question": "出差报销必须提供什么凭证？", "relevant_documents": ["employee_handbook.md", "expense_policy.md"]}
+{"id": "q3", "question": "一线城市住宿标准每晚多少钱？", "relevant_documents": ["expense_policy.md"]}
+{"id": "q4", "question": "报销申请需要在多少天内提交？", "relevant_documents": ["employee_handbook.md", "expense_policy.md"]}
+{"id": "q5", "question": "系统如何提升检索召回准确率？", "relevant_documents": ["product_manual.md"]}
+{"id": "q6", "question": "上班迟到超过三十分钟怎么处理？", "relevant_documents": ["employee_handbook.md"]}
