@@ -17,6 +17,7 @@ def fake_container(
     with_chat: bool = False,
     with_keyword: bool = False,
     llm=None,
+    graph_store=None,
 ) -> Container:
     settings = settings or Settings()
     repository = InMemoryRepository()
@@ -46,6 +47,11 @@ def fake_container(
         )
     rag_service = RagService(retriever=retriever, chat_model=llm, hybrid_retriever=hybrid) if llm is not None else None
     query_router = QueryRouter(llm) if llm is not None else None
+    graph_rag_service = None
+    if graph_store is not None and llm is not None:
+        from rag_service.generation.graphrag import GraphRagService
+
+        graph_rag_service = GraphRagService(graph_store=graph_store, chat_model=llm)
     return Container(
         settings=settings,
         database=None,
@@ -56,5 +62,7 @@ def fake_container(
         vector_retriever=retriever,
         hybrid_retriever=hybrid,
         query_router=query_router,
+        graph_store=graph_store,
+        graph_rag_service=graph_rag_service,
         rag_service=rag_service,
     )

@@ -5,9 +5,11 @@ from typing import Any
 
 from rag_service.core.config import Settings
 from rag_service.core.exceptions import ServiceUnavailableError
+from rag_service.generation.graphrag import GraphRagService
 from rag_service.generation.rag import RagService
 from rag_service.infrastructure.db.repository import PostgresRepository
 from rag_service.infrastructure.db.session import Database
+from rag_service.infrastructure.graph import Neo4jGraphStore
 from rag_service.infrastructure.keyword import ElasticsearchKeywordStore
 from rag_service.infrastructure.llm import DashScopeClient
 from rag_service.ingestion.pipeline import IngestionService
@@ -28,6 +30,7 @@ class Container:
     hybrid_retriever: Any = None
     rerank_retriever: Any = None
     query_router: Any = None
+    graph_rag_service: Any = None
     rag_service: Any = None
     keyword_store: Any = None
     graph_store: Any = None
@@ -93,6 +96,8 @@ def build_container(settings: Settings) -> Container:
     hybrid_retriever: HybridRetriever | None = None
     rerank_retriever: RerankRetriever | None = None
     query_router: QueryRouter | None = None
+    graph_store: Neo4jGraphStore | None = None
+    graph_rag_service: GraphRagService | None = None
     rag_service: RagService | None = None
     if llm is not None:
         if settings.keyword_enabled:
@@ -107,6 +112,10 @@ def build_container(settings: Settings) -> Container:
         )
         vector_retriever = VectorRetriever(embedder=llm, vector_store=repository)
         query_router = QueryRouter(llm)
+        graph_store = Neo4jGraphStore(
+            uri=settings.neo4j_uri, user=settings.neo4j_user, password=settings.neo4j_password
+        )
+        graph_rag_service = GraphRagService(graph_store=graph_store, chat_model=llm)
         if keyword_store is not None:
             hybrid_retriever = HybridRetriever(
                 embedder=llm,
@@ -144,5 +153,7 @@ def build_container(settings: Settings) -> Container:
         hybrid_retriever=hybrid_retriever,
         rerank_retriever=rerank_retriever,
         query_router=query_router,
+        graph_store=graph_store,
+        graph_rag_service=graph_rag_service,
         rag_service=rag_service,
     )
