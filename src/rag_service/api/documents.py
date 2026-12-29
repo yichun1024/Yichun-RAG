@@ -6,6 +6,7 @@ from rag_service.api.deps import get_container, get_request_id
 from rag_service.core.container import Container
 from rag_service.core.exceptions import NotFoundError
 from rag_service.core.response import success_response
+from rag_service.core.uploads import validate_document_upload
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -21,9 +22,11 @@ async def upload_document(
 ):
     ingestion = container.require_ingestion()
     data = await file.read()
+    file_name = file.filename or "upload.bin"
+    validate_document_upload(data, file_name, max_mb=container.settings.max_upload_mb)
     result = await ingestion.ingest_bytes(
         data,
-        file.filename or "upload.bin",
+        file_name,
         source_type="upload",
         splitter=splitter,
         chunk_size=chunk_size,

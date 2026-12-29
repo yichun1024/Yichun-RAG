@@ -4,7 +4,8 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from rag_service.api import health
 from rag_service.api.v1.router import api_router
@@ -13,6 +14,7 @@ from rag_service.core.container import Container, build_container
 from rag_service.core.errors import register_exception_handlers
 from rag_service.core.logging import configure_logging, get_logger
 from rag_service.core.middleware import RequestContextMiddleware
+from rag_service.core.security import InMemoryRateLimiter, enforce_rate_limit, verify_api_key
 
 
 @asynccontextmanager
@@ -39,10 +41,22 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     )
     app.state.settings = settings
     app.state.container = container or build_container(settings)
+    app.state.rate_limiter = InMemoryRateLimiter(settings.rate_limit_rpm)
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     register_exception_handlers(app)
     app.include_router(health.router)
-    app.include_router(api_router, prefix=settings.api_prefix)
+    app.include_router(
+        api_router,
+        prefix=settings.api_prefix,
+        dependencies=[Depends(verify_api_key), Depends(enforce_rate_limit)],
+    )
 
     @app.get("/", include_in_schema=False)
     async def index(request: Request):

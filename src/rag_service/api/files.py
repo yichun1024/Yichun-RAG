@@ -7,8 +7,9 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from rag_service.api.deps import get_container, get_request_id
 from rag_service.core.container import Container
-from rag_service.core.exceptions import BadRequestError, PayloadTooLargeError, ServiceUnavailableError
+from rag_service.core.exceptions import BadRequestError, ServiceUnavailableError
 from rag_service.core.response import success_response
+from rag_service.core.uploads import validate_generic_upload
 
 router = APIRouter(prefix="/files", tags=["files"])
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._\-\u4e00-\u9fff]+")
@@ -29,12 +30,8 @@ async def upload_file(
 ):
     storage = _require_storage(container)
     data = await file.read()
-    if not data:
-        raise BadRequestError("Empty file")
-    limit = container.settings.max_upload_mb * 1024 * 1024
-    if len(data) > limit:
-        raise PayloadTooLargeError(f"File exceeds {container.settings.max_upload_mb} MB limit")
     raw_name = (file.filename or "file.bin").replace("\\", "/").rsplit("/", 1)[-1]
+    validate_generic_upload(data, raw_name, max_mb=container.settings.max_upload_mb)
     safe_name = _SAFE_NAME.sub("_", raw_name) or "file.bin"
     object_name = f"{uuid.uuid4().hex}_{safe_name}"
     content_type = file.content_type or "application/octet-stream"
