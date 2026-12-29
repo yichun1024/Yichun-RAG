@@ -3,61 +3,97 @@
 Enterprise-grade Retrieval-Augmented Generation (RAG) service in Python, migrated and re-architected from a
 Java/Spring AI RAG module.
 
-Capabilities: multi-format document ingestion, CJK-aware cleaning, multiple chunking strategies, vector/keyword/hybrid
-retrieval, RRF fusion + rerank, query understanding, composable RAG pipelines, GraphRAG, Text2SQL, multimodal QA,
-plus API-key auth, rate limiting, observability, degradation and offline evaluation.
+## Features
 
-Every commit on `main` is a runnable, tested increment. See `CHANGELOG.md` for the commit-level history.
+- **Ingestion**: TXT / Markdown / JSON / HTML / PDF / DOCX readers, CJK-aware cleaner, seven chunking strategies
+  (overlap, recursive, sentence, markdown header, parent-child, word header, multimodal), content-hash idempotency,
+  optional PDF multimodal processing (extract images, describe with qwen-vl, keep `<image>` tags atomic).
+- **Retrieval**: pgvector similarity retrieval with metadata filters, Elasticsearch BM25 with IK analyzer,
+  hybrid retrieval with Reciprocal Rank Fusion, qwen3-rerank reranking, graceful degradation.
+- **Query understanding**: history-aware rewrite, decomposition, multi-query expansion, step-back prompting,
+  vector / graph / relational intent routing.
+- **Orchestration**: composable pipeline presets (`naive`, `rewrite`, `multi_query`, `step_back`, `decompose`,
+  `hybrid`, `advanced`, `multimodal`), citation-aware answers, SSE streaming.
+- **GraphRAG & Text2SQL**: Neo4j parameterized graph retrieval, read-only SQL generation with schema introspection
+  and defense-in-depth guard (single SELECT, forbidden keywords, read-only transaction, statement timeout).
+- **Platform**: API-key auth, CORS, rate limiting, upload validation, request IDs, structured JSON logs,
+  Prometheus metrics, Redis response cache with corpus-version invalidation, async ingestion jobs, offline evaluation.
 
 ## Quick start
 
-Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/). Optional infra for full features: PostgreSQL + pgvector,
-Elasticsearch 8 with IK, Neo4j, MinIO, Redis.
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/). Optional infra: PostgreSQL + pgvector (5433),
+Elasticsearch 8 with IK (9200), Neo4j (7687), MinIO (9000), Redis (6379).
 
 ```bash
-cp .env.example .env         # then set DASHSCOPE_API_KEY etc.
-uv sync                       # install runtime + dev dependencies
+cp .env.example .env          # set DASHSCOPE_API_KEY and any infra credentials
+uv sync
+uv run alembic upgrade head   # create documents / chunks / HNSW index
 uv run pytest -m "not integration"
 uv run uvicorn rag_service.main:app --port 8001
 ```
 
-Open http://localhost:8001/docs for the OpenAPI UI. Health: `GET /health/live`, `GET /health/ready`.
+Open http://localhost:8001/docs for Swagger UI. Health: `GET /health/live`, `GET /health/ready`.
+Metrics: `GET /metrics`.
 
-> On Windows, if `uv run` cannot launch the venv interpreter, create the venv with `python -m venv .venv`, install
-> with `uv pip install --python .venv/Scripts/python.exe -e .`, and use `make <target>` which calls the venv python.
+> Windows note: if `uv run` cannot spawn the venv interpreter in your shell, create the venv with
+> `python -m venv .venv`, install with `uv pip install --python .venv/Scripts/python.exe -e .`, and use
+> `make check` / `make run` which invoke the venv Python explicitly.
+
+Infrastructure with Docker: `docker compose up -d` (pgvector, Elasticsearch + IK, Neo4j, MinIO, Redis).
+
+## API overview (`/api/v1`)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health/live`, `/health/ready` | liveness / readiness |
+| POST | `/api/v1/documents` | upload + ingest a document (sync) |
+| GET | `/api/v1/documents` | list documents |
+| GET | `/api/v1/documents/{id}` | document detail + chunks |
+| DELETE | `/api/v1/documents/{id}` | delete document, chunks, keyword index |
+| POST | `/api/v1/documents/ingest-jobs` | submit async ingestion job |
+| GET | `/api/v1/jobs/{id}` | job status / progress |
+| POST | `/api/v1/retrieval/search` | vector / keyword / hybrid search (+ optional rerank) |
+| POST | `/api/v1/chat` | RAG chat, `mode` preset, `stream=true` for SSE |
+| GET | `/api/v1/chat/presets` | list pipeline presets |
+| GET | `/api/v1/metadata/retrieve` | metadata-filtered retrieval |
+| POST | `/api/v1/router/route` | query intent routing decision |
+| POST | `/api/v1/graph/init` | load demo movie graph |
+| GET | `/api/v1/graph/ask` | GraphRAG QA |
+| POST | `/api/v1/sql/query` | Text2SQL (read-only) |
+| POST | `/api/v1/ask` | unified vector/graph/SQL endpoint with fallback |
+| POST | `/api/v1/files` | upload file to MinIO |
+| GET | `/api/v1/files/{object}/download-url` | presigned download URL |
+| POST | `/api/v1/debug/*` | parse/clean/split inspection (DEBUG_ENDPOINTS=true) |
+
+All JSON APIs return `{code, message, data, request_id}`. Set `API_KEYS` to require `X-API-Key` (or
+`Authorization: Bearer`). Details and curl examples: `docs/api.md`.
 
 ## Architecture
 
-```text
-HTTP (FastAPI)
-  └─ api/v1 routers ──► application services ──► domain models + ports
-                                                   ├─ llm (DashScope chat / embedding / rerank / vision)
-                                                   ├─ vector store (PostgreSQL + pgvector)
-                                                   ├─ keyword store (Elasticsearch + IK)
-                                                   ├─ graph store (Neo4j)
-                                                   ├─ object storage (MinIO)
-                                                   └─ cache / jobs (Redis)
+```
+HTTP (FastAPI) → api/v1 routers → application services → domain models + ports
+                                     ├── DashScope adapter (chat / embedding / rerank / vision)
+                                     ├── PostgreSQL + pgvector repository
+                                     ├── Elasticsearch keyword store
+                                     ├── Neo4j graph store
+                                     ├── MinIO object storage
+                                     └── Redis cache / job store
 ```
 
-- `src/rag_service/core` — settings, logging, errors, response envelope, middleware, security
-- `src/rag_service/domain` — Pydantic models and adapter protocols (ports)
-- `src/rag_service/ingestion` — readers, cleaner, splitters, pipeline
-- `src/rag_service/retrieval` — vector, keyword, hybrid, fusion, rerank, rewrite, router
-- `src/rag_service/generation` — prompts, answer pipeline, text2sql, graphrag
-- `src/rag_service/infrastructure` — concrete adapters
-- `tests/` — unit tests and integration tests (`-m integration` needs live services)
-
-Detailed design: `docs/architecture.md`.
+Source layout: `src/rag_service/{core,domain,ingestion,retrieval,generation,infrastructure,observability,evaluation,api}`.
 
 ## Development
 
 ```bash
-make check     # lint + mypy + unit tests
-make test      # unit tests only
-make run       # dev server on :8001
+make check        # ruff + mypy + unit tests
+make test         # unit tests only
+make run          # dev server on :8001
+uv run pytest -m integration   # requires live PostgreSQL (+ optionally other services)
+uv run python -m rag_service.evaluation --dataset examples/eval/golden.jsonl --output eval-report.json
 ```
 
-Commit convention: Conventional Commits (`feat(scope): ...`). Each milestone is tagged (`v0.1.0` … `v1.0.0`).
+Commit convention: Conventional Commits (`feat(scope): ...`). Every milestone is tagged (`v0.1.0` … `v1.0.0`).
+See `CHANGELOG.md` for the full incremental history and `docs/` for architecture, API, runbook and ADRs.
 
 ## License
 
