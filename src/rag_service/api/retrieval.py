@@ -10,6 +10,7 @@ from rag_service.core.container import Container
 from rag_service.core.exceptions import ServiceUnavailableError
 from rag_service.core.response import success_response
 from rag_service.retrieval.keyword import KeywordRetriever
+from rag_service.retrieval.metadata import normalize_filters
 from rag_service.retrieval.rerank import RerankRetriever
 
 router = APIRouter(prefix="/retrieval", tags=["retrieval"])
@@ -43,11 +44,12 @@ async def search(
             candidate_k=max(settings.rag_candidate_k, top_k),
             enabled=True,
         )
+    filters = normalize_filters(payload.filters)
     hits = await retriever.retrieve(
         payload.query,
         top_k=top_k,
         threshold=threshold,
-        filters=payload.filters,
+        filters=filters,
     )
     data = {
         "query": payload.query,

@@ -11,6 +11,7 @@ from rag_service.api.schemas import ChatRequest
 from rag_service.core.container import Container
 from rag_service.core.response import success_response
 from rag_service.domain.models import ChatMessage
+from rag_service.retrieval.metadata import normalize_filters
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -28,6 +29,7 @@ async def chat(
     )
     top_k = payload.top_k or settings.rag_top_k
     threshold = settings.rag_threshold if payload.threshold is None else payload.threshold
+    filters = normalize_filters(payload.filters)
 
     if payload.stream:
 
@@ -36,7 +38,7 @@ async def chat(
                 payload.question,
                 top_k=top_k,
                 threshold=threshold,
-                filters=payload.filters,
+                filters=filters,
                 history=history,
                 mode=payload.mode,
             ):
@@ -52,7 +54,7 @@ async def chat(
         payload.question,
         top_k=top_k,
         threshold=threshold,
-        filters=payload.filters,
+        filters=filters,
         history=history,
         mode=payload.mode,
     )

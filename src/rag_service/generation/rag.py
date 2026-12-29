@@ -10,6 +10,7 @@ from rag_service.domain.models import AnswerResult, ChatMessage, ScoredChunk
 from rag_service.domain.ports import ChatModel
 from rag_service.generation.prompts import NO_ANSWER, build_context, build_messages
 from rag_service.retrieval.fusion import dedupe_merge
+from rag_service.retrieval.metadata import normalize_filters
 from rag_service.retrieval.pipeline import PRESETS, QueryPlanner, get_preset
 from rag_service.retrieval.rewrite import QueryRewriteService
 
@@ -65,6 +66,7 @@ class RagService:
         history: Sequence[ChatMessage] | None,
     ) -> tuple[str, list[ScoredChunk]]:
         preset = get_preset(mode)
+        filters = normalize_filters(filters)
         effective, queries, use_hybrid = await self.planner.plan(question, preset=preset, history=history)
         k = top_k or self.top_k
         resolved_threshold = self.threshold if threshold is None else threshold
