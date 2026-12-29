@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 
 from rag_service.api import health
+from rag_service.api.v1.router import api_router
 from rag_service.core.config import Settings, get_settings
 from rag_service.core.errors import register_exception_handlers
 from rag_service.core.logging import configure_logging, get_logger
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)
     app.include_router(health.router)
+    app.include_router(api_router, prefix=settings.api_prefix)
 
     @app.get("/", include_in_schema=False)
     async def index(request: Request):
