@@ -1,0 +1,103 @@
+"""Adapter ports (Protocols). Infrastructure implementations live in rag_service.infrastructure."""
+
+from collections.abc import AsyncIterator, Sequence
+from typing import Any, Protocol
+
+from rag_service.domain.models import (
+    ChatMessage,
+    ChatResult,
+    Chunk,
+    DocumentRecord,
+    DocumentStatus,
+    ScoredChunk,
+)
+
+
+class ChatModel(Protocol):
+    async def chat(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        model: str | None = None,
+        temperature: float = 0.1,
+        top_p: float = 0.8,
+        max_tokens: int | None = None,
+    ) -> ChatResult: ...
+
+    def stream_chat(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        model: str | None = None,
+        temperature: float = 0.1,
+        top_p: float = 0.8,
+    ) -> AsyncIterator[str]: ...
+
+
+class VisionModel(Protocol):
+    async def describe(self, image: bytes, prompt: str, *, mime_type: str = "image/png") -> str: ...
+
+
+class Embedder(Protocol):
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+
+class Reranker(Protocol):
+    async def rerank(self, query: str, documents: Sequence[str], top_n: int) -> list[tuple[int, float]]: ...
+
+
+class DocumentStore(Protocol):
+    async def create(self, record: DocumentRecord) -> DocumentRecord: ...
+    async def get(self, document_id: str) -> DocumentRecord | None: ...
+    async def get_by_hash(self, content_hash: str) -> DocumentRecord | None: ...
+    async def update_status(self, document_id: str, status: DocumentStatus, *, error: str | None = None) -> None: ...
+    async def list(self, *, offset: int = 0, limit: int = 20) -> list[DocumentRecord]: ...
+    async def delete(self, document_id: str) -> bool: ...
+
+
+class VectorStore(Protocol):
+    async def add_chunks(
+        self, document_id: str, chunks: Sequence[Chunk], embeddings: Sequence[Sequence[float]]
+    ) -> None: ...
+    async def search(
+        self,
+        embedding: Sequence[float],
+        *,
+        top_k: int = 5,
+        threshold: float = 0.0,
+        filters: dict[str, Any] | None = None,
+    ) -> list[ScoredChunk]: ...
+    async def delete_document(self, document_id: str) -> int: ...
+    async def get_chunks(self, document_id: str, *, limit: int = 100) -> list[Chunk]: ...
+
+
+class KeywordStore(Protocol):
+    async def ensure_index(self) -> None: ...
+    async def index_chunks(self, chunks: Sequence[Chunk]) -> None: ...
+    async def search(
+        self, query: str, *, top_k: int = 5, filters: dict[str, Any] | None = None
+    ) -> list[ScoredChunk]: ...
+    async def delete_document(self, document_id: str) -> int: ...
+
+
+class GraphStore(Protocol):
+    async def close(self) -> None: ...
+    async def init_schema(self) -> None: ...
+    async def load_demo(self) -> dict[str, int]: ...
+    async def get_director_movies_context(self, movie_name: str) -> str: ...
+
+
+class ObjectStorage(Protocol):
+    async def ensure_bucket(self) -> None: ...
+    async def put_object(
+        self, object_name: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> str: ...
+    async def presigned_url(self, object_name: str, expires_seconds: int = 3600) -> str: ...
+
+
+class Cache(Protocol):
+    async def get(self, key: str) -> str | None: ...
+    async def set(self, key: str, value: str, *, ttl: int | None = None) -> None: ...
+    async def get_version(self, namespace: str) -> int: ...
+    async def bump_version(self, namespace: str) -> int: ...
+    async def close(self) -> None: ...
