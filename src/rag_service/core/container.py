@@ -9,6 +9,7 @@ from rag_service.infrastructure.db.repository import PostgresRepository
 from rag_service.infrastructure.db.session import Database
 from rag_service.infrastructure.llm import DashScopeClient
 from rag_service.ingestion.pipeline import IngestionService
+from rag_service.retrieval.vector import VectorRetriever
 
 
 @dataclass
@@ -79,6 +80,7 @@ def build_container(settings: Settings) -> Container:
             max_retries=settings.max_retries,
         )
     ingestion: IngestionService | None = None
+    vector_retriever: VectorRetriever | None = None
     if llm is not None:
         ingestion = IngestionService(
             repository=repository,
@@ -87,10 +89,12 @@ def build_container(settings: Settings) -> Container:
             chunk_size=settings.rag_chunk_size,
             chunk_overlap=settings.rag_chunk_overlap,
         )
+        vector_retriever = VectorRetriever(embedder=llm, vector_store=repository)
     return Container(
         settings=settings,
         database=database,
         repository=repository,
         llm=llm,
         ingestion=ingestion,
+        vector_retriever=vector_retriever,
     )

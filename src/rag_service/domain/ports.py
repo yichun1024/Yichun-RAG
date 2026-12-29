@@ -57,11 +57,11 @@ class DocumentStore(Protocol):
 
 class VectorStore(Protocol):
     async def add_chunks(
-        self, document_id: str, chunks: Sequence[Chunk], embeddings: Sequence[Sequence[float]]
+        self, document_id: str, chunks: list[Chunk], embeddings: list[list[float]]
     ) -> None: ...
     async def search(
         self,
-        embedding: Sequence[float],
+        embedding: list[float],
         *,
         top_k: int = 5,
         threshold: float = 0.0,
