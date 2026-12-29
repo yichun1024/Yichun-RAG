@@ -1,0 +1,96 @@
+"""Application container: lazily wires concrete adapters and services from settings."""
+
+from dataclasses import dataclass
+from typing import Any
+
+from rag_service.core.config import Settings
+from rag_service.core.exceptions import ServiceUnavailableError
+from rag_service.infrastructure.db.repository import PostgresRepository
+from rag_service.infrastructure.db.session import Database
+from rag_service.infrastructure.llm import DashScopeClient
+from rag_service.ingestion.pipeline import IngestionService
+
+
+@dataclass
+class Container:
+    settings: Settings
+    database: Database | None = None
+    repository: Any = None
+    llm: DashScopeClient | None = None
+    ingestion: IngestionService | None = None
+    vector_retriever: Any = None
+    rag_service: Any = None
+    keyword_store: Any = None
+    graph_store: Any = None
+    object_storage: Any = None
+    cache: Any = None
+    job_manager: Any = None
+    extra: dict[str, Any] | None = None
+
+    def require_llm(self) -> DashScopeClient:
+        if self.llm is None:
+            raise ServiceUnavailableError("LLM is not configured: set DASHSCOPE_API_KEY")
+        return self.llm
+
+    def require_ingestion(self) -> IngestionService:
+        if self.ingestion is None:
+            raise ServiceUnavailableError("Ingestion service is not configured: set DASHSCOPE_API_KEY")
+        return self.ingestion
+
+    def require_rag(self) -> Any:
+        if self.rag_service is None:
+            raise ServiceUnavailableError("RAG service is not configured: set DASHSCOPE_API_KEY")
+        return self.rag_service
+
+    def require_retriever(self) -> Any:
+        if self.vector_retriever is None:
+            raise ServiceUnavailableError("Retriever is not configured: set DASHSCOPE_API_KEY")
+        return self.vector_retriever
+
+    async def close(self) -> None:
+        if self.llm is not None:
+            await self.llm.close()
+        if self.cache is not None and hasattr(self.cache, "close"):
+            await self.cache.close()
+        if self.keyword_store is not None and hasattr(self.keyword_store, "close"):
+            await self.keyword_store.close()
+        if self.graph_store is not None and hasattr(self.graph_store, "close"):
+            await self.graph_store.close()
+        if self.database is not None:
+            await self.database.dispose()
+
+
+def build_container(settings: Settings) -> Container:
+    database = Database(settings.database_url)
+    repository = PostgresRepository(database)
+    llm: DashScopeClient | None = None
+    if settings.dashscope_api_key:
+        llm = DashScopeClient(
+            api_key=settings.dashscope_api_key,
+            base_url=settings.dashscope_base_url,
+            native_base_url=settings.dashscope_native_base_url,
+            chat_model=settings.llm_model,
+            vision_model=settings.vision_model,
+            embedding_model=settings.embedding_model,
+            embedding_dim=settings.embedding_dim,
+            embed_batch_size=settings.embedding_batch_size,
+            rerank_model=settings.rerank_model,
+            timeout=settings.llm_timeout,
+            max_retries=settings.max_retries,
+        )
+    ingestion: IngestionService | None = None
+    if llm is not None:
+        ingestion = IngestionService(
+            repository=repository,
+            embedder=llm,
+            splitter=settings.rag_splitter,
+            chunk_size=settings.rag_chunk_size,
+            chunk_overlap=settings.rag_chunk_overlap,
+        )
+    return Container(
+        settings=settings,
+        database=database,
+        repository=repository,
+        llm=llm,
+        ingestion=ingestion,
+    )

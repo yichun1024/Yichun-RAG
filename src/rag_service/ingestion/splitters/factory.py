@@ -12,6 +12,13 @@ from rag_service.ingestion.splitters.word_heading import WordHeaderSplitter
 
 
 def build_splitter(name: str, chunk_size: int = 500, overlap: int = 50) -> BaseSplitter:
+    try:
+        return _build(name, chunk_size, overlap)
+    except ValueError as exc:
+        raise BadRequestError(str(exc)) from exc
+
+
+def _build(name: str, chunk_size: int, overlap: int) -> BaseSplitter:
     strategy = name.strip().lower()
     if strategy == "overlap":
         return OverlapParagraphSplitter(chunk_size=chunk_size, overlap=overlap)
