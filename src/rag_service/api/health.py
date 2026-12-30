@@ -1,5 +1,6 @@
 """Health check endpoints."""
 
+import asyncio
 import time
 
 from fastapi import APIRouter, Request
@@ -27,11 +28,26 @@ async def live(request: Request):
 
 @router.get("/health/ready")
 async def ready(request: Request):
+    """Readiness probe: verify backing dependencies respond within a short timeout.
+
+    Returns HTTP 503 with ``status=degraded`` when any dependency is unavailable
+    so orchestrators stop routing traffic to this instance.
+    """
     settings = request.app.state.settings
     checks: dict[str, str] = {"application": "ok"}
-    # Dependency checks are attached by later phases; readiness must never raise here.
-    status = "ready" if all(value == "ok" for value in checks.values()) else "degraded"
+    container = getattr(request.app.state, "container", None)
+    database = getattr(container, "database", None)
+    if database is not None and hasattr(database, "ping"):
+        try:
+            await asyncio.wait_for(database.ping(), timeout=settings.health_timeout_seconds)
+            checks["database"] = "ok"
+        except Exception:
+            checks["database"] = "unavailable"
+    healthy = all(value == "ok" for value in checks.values())
+    payload = {"status": "ready" if healthy else "degraded", "checks": checks, "version": settings.app_version}
     return success_response(
-        {"status": status, "checks": checks, "version": settings.app_version},
+        payload,
+        message="ok" if healthy else "Service dependencies are not ready",
         request_id=getattr(request.state, "request_id", None),
+        status_code=200 if healthy else 503,
     )

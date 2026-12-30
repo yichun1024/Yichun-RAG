@@ -24,9 +24,11 @@ class ApiResponse(BaseModel):
         return cls(code=code, message=message, data=data, request_id=request_id)
 
 
-def success_response(data: Any = None, *, message: str = "ok", request_id: str | None = None) -> JSONResponse:
+def success_response(
+    data: Any = None, *, message: str = "ok", request_id: str | None = None, status_code: int = 200
+) -> JSONResponse:
     payload = ApiResponse.success(data, message=message, request_id=request_id)
-    return JSONResponse(status_code=200, content=jsonable_encoder(payload))
+    return JSONResponse(status_code=status_code, content=jsonable_encoder(payload))
 
 
 def error_response(
