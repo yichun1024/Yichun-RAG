@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     cors_origins: str = "*"
     rate_limit_rpm: int = 120
     max_upload_mb: int = 20
+    max_batch_files: int = 20
 
     # DashScope / LLM
     dashscope_api_key: str = ""
