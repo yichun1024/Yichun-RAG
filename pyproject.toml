@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rag-service"
-version = "0.1.0"
+version = "1.1.0"
 description = "Enterprise-grade Python RAG service: ingestion, hybrid retrieval, rerank, GraphRAG, Text2SQL, multimodal QA"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -1,7 +1,30 @@
 # Changelog
 
 All notable changes are documented here. This project was built as a sequence of small, tested commits;
-each milestone is tagged. Versions follow `0.x` milestones and `1.0.0` for the production-ready release.
+each milestone is tagged. Versions follow `0.x` milestones, `1.0.0` for the production-ready release and
+`1.x` minor releases for hardening and extensions.
+
+## [1.1.0] - 2026-12-30
+
+### Added / Changed (hardening and extensions)
+
+- **Guardrails**: `core/guard.py` sanitizes untrusted questions (zero-width/control characters, length cap) and flags
+  common prompt-injection patterns; reference context is wrapped in `<reference_data>` boundaries with escaping so
+  retrieved text cannot inject instructions; out-of-range citation markers are stripped from answers and reported in
+  `citation_report` (controlled by `RAG_CITATION_ENABLED`).
+- **Context assembly**: overlapping prefixes between adjacent chunks are stripped and oversized chunks are cut at
+  sentence boundaries, so the context budget carries more unique information.
+- **Streaming cache and metrics**: SSE answers read from and write to the response cache (replays carry
+  `cached: true`), and streaming requests record retrieval/token-estimate metrics.
+- **Diversity reranking**: `diversity` (0-1) on `POST /api/v1/retrieval/search` enables MMR-style novelty selection
+  over an over-fetched candidate pool.
+- **Batch ingestion**: `POST /api/v1/documents/batch` ingests multiple files with per-file results and a
+  `MAX_BATCH_FILES` guard.
+- **Feedback loop**: `answer_feedback` table (migration `0002_feedback`), `POST /api/v1/feedback` and
+  `GET /api/v1/feedback/stats`.
+- **Readiness probe**: `/health/ready` pings PostgreSQL with a timeout and returns HTTP 503 when degraded.
+- **Web console**: `GET /console` static console for batch upload, retrieval, streaming chat and feedback.
+- **Engineering**: CI enforces format, lint, typing and an 85% coverage floor; version bumped to `1.1.0`.
 
 ## [1.0.0] - 2026-12-29
 

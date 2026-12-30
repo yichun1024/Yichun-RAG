@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     # Application
     app_name: str = "Yichun-RAG"
-    app_version: str = "0.1.0"
+    app_version: str = "1.1.0"
     environment: str = "development"
     debug: bool = False
     log_level: str = "INFO"

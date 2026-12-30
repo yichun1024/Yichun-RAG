@@ -26,4 +26,4 @@ jobs:
       - name: Type check
         run: uv run mypy src
       - name: Unit tests
-        run: uv run pytest -m "not integration"
+        run: uv run pytest -m "not integration" --cov=rag_service --cov-report=term-missing --cov-fail-under=85
