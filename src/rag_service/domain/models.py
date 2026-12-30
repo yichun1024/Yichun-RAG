@@ -118,12 +118,20 @@ class SourceRef(BaseModel):
     snippet: str = ""
 
 
+class CitationReport(BaseModel):
+    used: list[int] = Field(default_factory=list)
+    invalid: list[int] = Field(default_factory=list)
+    removed: int = 0
+    source_count: int = 0
+
+
 class AnswerResult(BaseModel):
     answer: str
     sources: list[SourceRef] = Field(default_factory=list)
     mode: str = "naive"
     usage: dict[str, Any] = Field(default_factory=dict)
     route: str | None = None
+    citation_report: CitationReport | None = None
 
 
 class SqlResult(BaseModel):

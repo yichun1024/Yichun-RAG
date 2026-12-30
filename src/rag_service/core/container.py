@@ -174,6 +174,7 @@ def build_container(settings: Settings) -> Container:
             hybrid_retriever=hybrid_retriever,
             cache=cache,
             cache_ttl=settings.cache_ttl_seconds,
+            citation_enabled=settings.rag_citation_enabled,
         )
         ask_service = AskService(
             query_router=query_router,

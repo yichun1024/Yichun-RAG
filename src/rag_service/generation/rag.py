@@ -8,9 +8,12 @@ import json
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
+from rag_service.core.exceptions import BadRequestError
+from rag_service.core.guard import detect_injection, sanitize_question
 from rag_service.core.logging import get_logger
 from rag_service.domain.models import AnswerResult, ChatMessage, ScoredChunk
 from rag_service.domain.ports import ChatModel
+from rag_service.generation.citations import validate_citations
 from rag_service.generation.prompts import NO_ANSWER, build_context, build_messages
 from rag_service.retrieval.fusion import dedupe_merge
 from rag_service.retrieval.metadata import normalize_filters
@@ -36,6 +39,7 @@ class RagService:
         hybrid_retriever: Any | None = None,
         cache: Any | None = None,
         cache_ttl: int = 3600,
+        citation_enabled: bool = True,
     ) -> None:
         self.retriever = retriever
         self.hybrid_retriever = hybrid_retriever
@@ -48,6 +52,17 @@ class RagService:
         self.planner = QueryPlanner(self.rewriter)
         self.cache = cache
         self.cache_ttl = cache_ttl
+        self.citation_enabled = citation_enabled
+
+    @staticmethod
+    def _sanitize(question: str) -> str:
+        cleaned = sanitize_question(question)
+        if not cleaned:
+            raise BadRequestError("Question is empty after sanitization")
+        flags = detect_injection(cleaned)
+        if flags:
+            logger.warning("possible_prompt_injection", flags=flags, source="question")
+        return cleaned
 
     async def _cache_key(
         self,
@@ -126,6 +141,7 @@ class RagService:
         history: Sequence[ChatMessage] | None = None,
         mode: str = "naive",
     ) -> AnswerResult:
+        question = self._sanitize(question)
         cache_key: str | None = None
         if self.cache is not None:
             try:
@@ -155,6 +171,9 @@ class RagService:
         if not chunks:
             return AnswerResult(answer=NO_ANSWER, sources=[], mode=mode)
         context, sources = build_context(chunks, max_chars=self.max_context_chars)
+        context_flags = detect_injection(context)
+        if context_flags:
+            logger.warning("possible_prompt_injection", flags=context_flags, source="context")
         messages = build_messages(
             effective,
             context,
@@ -163,11 +182,16 @@ class RagService:
             multimodal=get_preset(mode).multimodal,
         )
         result = await self.chat_model.chat(messages)
+        answer_text = result.content.strip()
+        report = None
+        if self.citation_enabled:
+            answer_text, report = validate_citations(answer_text, len(sources))
         answer = AnswerResult(
-            answer=result.content.strip(),
+            answer=answer_text,
             sources=sources,
             mode=mode,
             usage=result.usage,
+            citation_report=report,
         )
         if self.cache is not None and cache_key is not None:
             try:
@@ -186,6 +210,7 @@ class RagService:
         history: Sequence[ChatMessage] | None = None,
         mode: str = "naive",
     ) -> AsyncIterator[dict[str, Any]]:
+        question = self._sanitize(question)
         effective, chunks = await self._retrieve_for_mode(
             question,
             mode=mode,
