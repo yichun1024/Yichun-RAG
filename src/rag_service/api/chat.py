@@ -11,6 +11,7 @@ from rag_service.api.schemas import ChatRequest
 from rag_service.core.container import Container
 from rag_service.core.response import success_response
 from rag_service.domain.models import ChatMessage
+from rag_service.ingestion.pipeline import estimate_tokens
 from rag_service.retrieval.metadata import normalize_filters
 from rag_service.retrieval.pipeline import PRESETS
 
@@ -56,6 +57,8 @@ async def chat(
     if payload.stream:
 
         async def event_stream() -> AsyncIterator[str]:
+            collected: list[str] = []
+            source_count = 0
             async for event in rag.stream_answer(
                 payload.question,
                 top_k=top_k,
@@ -64,7 +67,16 @@ async def chat(
                 history=history,
                 mode=payload.mode,
             ):
+                if event.get("type") == "token":
+                    collected.append(str(event.get("content", "")))
+                elif event.get("type") == "sources":
+                    source_count = len(event.get("sources") or [])
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+            metrics = getattr(request.app.state, "metrics", None)
+            if metrics is not None:
+                metrics.record_retrieval(payload.mode, source_count)
+                estimated = estimate_tokens(payload.question + "".join(collected))
+                metrics.record_llm_usage(payload.mode, {"total_tokens": estimated, "estimated": True})
 
         return StreamingResponse(
             event_stream(),
@@ -82,5 +94,6 @@ async def chat(
     )
     metrics = getattr(request.app.state, "metrics", None)
     if metrics is not None:
+        metrics.record_retrieval(payload.mode, len(result.sources))
         metrics.record_llm_usage(payload.mode, result.usage)
     return success_response(result.model_dump(mode="json"), request_id=request_id)

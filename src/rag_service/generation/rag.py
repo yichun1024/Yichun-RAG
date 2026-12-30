@@ -211,6 +211,33 @@ class RagService:
         mode: str = "naive",
     ) -> AsyncIterator[dict[str, Any]]:
         question = self._sanitize(question)
+        cache_key: str | None = None
+        if self.cache is not None:
+            try:
+                cache_key = await self._cache_key(
+                    question,
+                    mode=mode,
+                    top_k=top_k or self.top_k,
+                    threshold=self.threshold if threshold is None else threshold,
+                    filters=filters,
+                    history=history,
+                )
+                cached = await self.cache.get(cache_key)
+                if cached:
+                    replay = AnswerResult.model_validate_json(cached)
+                    yield {
+                        "type": "sources",
+                        "sources": [source.model_dump(mode="json") for source in replay.sources],
+                        "mode": mode,
+                        "cached": True,
+                    }
+                    for start in range(0, len(replay.answer), 24):
+                        yield {"type": "token", "content": replay.answer[start : start + 24]}
+                    yield {"type": "done", "mode": mode, "usage": replay.usage, "cached": True}
+                    return
+            except Exception:
+                logger.warning("response_cache_read_failed", exc_info=True)
+                cache_key = None
         effective, chunks = await self._retrieve_for_mode(
             question,
             mode=mode,
@@ -237,11 +264,20 @@ class RagService:
             max_history_turns=self.max_history_turns,
             multimodal=get_preset(mode).multimodal,
         )
+        parts: list[str] = []
         try:
             async for token in self.chat_model.stream_chat(messages):
                 if token:
+                    parts.append(token)
                     yield {"type": "token", "content": token}
         except Exception as exc:
             yield {"type": "error", "message": str(exc)}
             return
+        full_text = "".join(parts)
+        if self.cache is not None and cache_key is not None and full_text.strip():
+            try:
+                buffered = AnswerResult(answer=full_text, sources=sources, mode=mode)
+                await self.cache.set(cache_key, buffered.model_dump_json(), ttl=self.cache_ttl)
+            except Exception:
+                logger.warning("response_cache_write_failed", exc_info=True)
         yield {"type": "done", "mode": mode, "usage": {}}
