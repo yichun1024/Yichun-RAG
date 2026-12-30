@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yichun-RAG 控制台</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --panel-2: #1c2330;
+      --border: #2d3646;
+      --text: #e6edf3;
+      --muted: #8b98a9;
+      --accent: #4c8dff;
+      --accent-2: #2ea043;
+      --danger: #f85149;
+      --warn: #d29922;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+    header .sub { color: var(--muted); font-size: 12px; }
+    header .spacer { flex: 1; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .badge.ok .dot { background: var(--accent-2); }
+    .badge.degraded .dot { background: var(--danger); }
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 20px;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      min-width: 0;
+    }
+    .card.wide { grid-column: 1 / -1; }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card h2 .hint { font-size: 12px; color: var(--muted); font-weight: 400; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"], input[type="password"], input[type="number"], textarea, select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+      outline: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 72px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+    .row > * { flex: 1; min-width: 110px; }
+    .row > .shrink { flex: 0 0 auto; min-width: 0; }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    button.danger { background: transparent; border: 1px solid var(--danger); color: var(--danger); padding: 4px 8px; font-size: 12px; }
+    button.small { padding: 5px 10px; font-size: 12px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .error { color: var(--danger); font-size: 12px; white-space: pre-wrap; }
+    .ok-text { color: var(--accent-2); font-size: 12px; }
+    .list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; max-height: 320px; overflow: auto; }
+    .item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .item .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .item .name { font-weight: 600; word-break: break-all; }
+    .item .meta { color: var(--muted); font-size: 12px; }
+    .item .body { white-space: pre-wrap; word-break: break-word; margin-top: 6px; }
+    .tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+    .tag.ok { color: var(--accent-2); border-color: var(--accent-2); }
+    .tag.fail { color: var(--danger); border-color: var(--danger); }
+    .answer {
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 96px;
+      margin-top: 12px;
+    }
+    .sources { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .source { font-size: 12px; color: var(--muted); border-left: 2px solid var(--accent); padding-left: 8px; }
+    .actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+    .kv { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+    .kv b { color: var(--text); font-weight: 600; }
+    details { margin-top: 12px; }
+    summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+    footer { text-align: center; color: var(--muted); font-size: 12px; padding: 0 0 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Yichun-RAG 控制台</h1>
+      <div class="sub">文档入库 · 混合检索 · 流式问答 · 反馈闭环</div>
+    </div>
+    <div class="spacer"></div>
+    <span class="badge" id="healthBadge"><span class="dot"></span><span id="healthText">检查中</span></span>
+    <div style="min-width: 200px">
+      <label for="apiKey">API Key（可选，保存在当前标签页）</label>
+      <input type="password" id="apiKey" placeholder="X-API-Key" autocomplete="off">
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>文档管理 <span class="hint">支持多文件批量上传</span></h2>
+      <div class="row">
+        <div>
+          <label for="uploadFiles">选择文件（txt / md / json / html / pdf / docx）</label>
+          <input type="file" id="uploadFiles" multiple>
+        </div>
+        <div class="shrink">
+          <button id="uploadBtn">上传并入库</button>
+          <button class="ghost" id="refreshDocsBtn">刷新列表</button>
+        </div>
+      </div>
+      <div id="uploadResult" class="muted" style="margin-top:8px"></div>
+      <div class="list" id="docList"></div>
+    </section>
+
+    <section class="card">
+      <h2>检索测试 <span class="hint">向量 / 关键词 / 混合 + 重排 + 多样化</span></h2>
+      <label for="searchQuery">查询语句</label>
+      <input type="text" id="searchQuery" placeholder="例如：差旅住宿标准是多少？">
+      <div class="row" style="margin-top:10px">
+        <div>
+          <label for="searchMode">检索模式</label>
+          <select id="searchMode">
+            <option value="vector">vector（向量）</option>
+            <option value="keyword">keyword（关键词）</option>
+            <option value="hybrid">hybrid（混合 + RRF）</option>
+          </select>
+        </div>
+        <div>
+          <label for="searchTopK">top_k</label>
+          <input type="number" id="searchTopK" value="5" min="1" max="50">
+        </div>
+        <div>
+          <label for="searchThreshold">threshold（留空用默认）</label>
+          <input type="number" id="searchThreshold" step="0.05" min="0" max="1" placeholder="默认">
+        </div>
+        <div>
+          <label for="searchDiversity">diversity：<span id="diversityValue">0.0</span></label>
+          <input type="range" id="searchDiversity" min="0" max="1" step="0.1" value="0" style="width:100%">
+        </div>
+        <div class="shrink">
+          <label for="searchRerank">重排</label>
+          <input type="checkbox" id="searchRerank" style="width:auto">
+        </div>
+        <div class="shrink">
+          <button id="searchBtn">检索</button>
+        </div>
+      </div>
+      <div id="searchError" class="error" style="margin-top:8px"></div>
+      <div class="list" id="searchResults"></div>
+    </section>
+
+    <section class="card wide">
+      <h2>智能问答 <span class="hint">SSE 流式输出，支持引用与反馈</span></h2>
+      <label for="chatQuestion">问题</label>
+      <textarea id="chatQuestion" placeholder="例如：出差住宿报销标准是多少？"></textarea>
+      <div class="row" style="margin-top:10px">
+        <div>
+          <label for="chatMode">编排模式（preset）</label>
+          <select id="chatMode">
+            <option value="naive">naive</option>
+            <option value="rewrite">rewrite</option>
+            <option value="multi_query">multi_query</option>
+            <option value="step_back">step_back</option>
+            <option value="decompose">decompose</option>
+            <option value="hybrid">hybrid</option>
+            <option value="advanced">advanced</option>
+            <option value="multimodal">multimodal</option>
+          </select>
+        </div>
+        <div>
+          <label for="chatTopK">top_k</label>
+          <input type="number" id="chatTopK" value="5" min="1" max="50">
+        </div>
+        <div class="shrink" style="display:flex;align-items:flex-end;gap:8px">
+          <button id="chatBtn">开始提问</button>
+          <button class="ghost" id="clearChatBtn">清空</button>
+        </div>
+      </div>
+      <div id="chatError" class="error" style="margin-top:8px"></div>
+      <div class="answer" id="chatAnswer"><span class="muted">回答将在这里流式显示。</span></div>
+      <div class="sources" id="chatSources"></div>
+      <div class="actions">
+        <span class="muted">这条回答有帮助吗？</span>
+        <button class="small ghost" id="feedbackUpBtn" disabled>有帮助</button>
+        <button class="small ghost" id="feedbackDownBtn" disabled>没帮助</button>
+        <span id="feedbackStatus" class="muted"></span>
+        <span class="spacer" style="flex:1"></span>
+        <span class="muted" id="feedbackStats"></span>
+      </div>
+    </section>
+  </main>
+
+  <footer>Yichun-RAG · 控制台为静态页面，所有接口均走统一的 /api/v1 响应封装</footer>
+
+  <script>
+    const state = {
+      prefix: '/api/v1',
+      apiKey: sessionStorage.getItem('rag_api_key') || '',
+      lastAnswer: null,
+      presetsLoaded: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function el(tag, options = {}, children = []) {
+      const node = document.createElement(tag);
+      if (options.className) node.className = options.className;
+      if (options.text !== undefined) node.textContent = options.text;
+      if (options.title) node.title = options.title;
+      for (const child of children) {
+        if (child) node.appendChild(child);
+      }
+      return node;
+    }
+
+    function clear(node) {
+      while (node.firstChild) node.removeChild(node.firstChild);
+      return node;
+    }
+
+    function authHeaders(extra = {}) {
+      const headers = { ...extra };
+      if (state.apiKey) headers['X-API-Key'] = state.apiKey;
+      return headers;
+    }
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, { ...options, headers: { ...authHeaders(), ...(options.headers || {}) } });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload || payload.code !== 0) {
+        const message = payload && payload.message ? payload.message : `请求失败（HTTP ${response.status}）`;
+        throw new Error(message);
+      }
+      return payload.data;
+    }
+
+    function setError(id, message) {
+      $(id).textContent = message || '';
+    }
+
+    async function refreshHealth() {
+      const badge = $('healthBadge');
+      try {
+        const response = await fetch('/health/ready');
+        const payload = await response.json();
+        const data = payload.data || {};
+        $('healthText').textContent = `${data.status || 'unknown'} · v${data.version || '?'}`;
+        badge.className = 'badge ' + (data.status === 'ready' ? 'ok' : 'degraded');
+      } catch (error) {
+        $('healthText').textContent = '无法连接服务';
+        badge.className = 'badge degraded';
+      }
+    }
+
+    async function refreshDocuments() {
+      const list = $('docList');
+      clear(list);
+      try {
+        const data = await api(`${state.prefix}/documents?limit=50`);
+        if (!data.items.length) {
+          list.appendChild(el('div', { className: 'muted', text: '暂无文档，先上传一份试试。' }));
+          return;
+        }
+        for (const doc of data.items) {
+          const head = el('div', { className: 'head' }, [
+            el('span', { className: 'name', text: doc.file_name }),
+            el('span', { className: `tag ${doc.status === 'completed' ? 'ok' : 'fail'}`, text: doc.status }),
+          ]);
+          if (doc.metadata && doc.metadata.chunk_count !== undefined) {
+            head.appendChild(el('span', { className: 'meta', text: `${doc.metadata.chunk_count} 个分块` }));
+          }
+          const deleteBtn = el('button', { className: 'danger', text: '删除' });
+          deleteBtn.addEventListener('click', async () => {
+            deleteBtn.disabled = true;
+            try {
+              await api(`${state.prefix}/documents/${encodeURIComponent(doc.id)}`, { method: 'DELETE' });
+              await refreshDocuments();
+            } catch (error) {
+              setError('uploadResult', error.message);
+              deleteBtn.disabled = false;
+            }
+          });
+          head.appendChild(deleteBtn);
+          const item = el('div', { className: 'item' }, [head]);
+          item.appendChild(el('div', { className: 'meta', text: `ID：${doc.id}` }));
+          if (doc.error) item.appendChild(el('div', { className: 'error', text: doc.error }));
+          list.appendChild(item);
+        }
+      } catch (error) {
+        list.appendChild(el('div', { className: 'error', text: error.message }));
+      }
+    }
+
+    async function uploadFiles() {
+      const input = $('uploadFiles');
+      const result = $('uploadResult');
+      result.textContent = '';
+      if (!input.files.length) {
+        result.textContent = '请先选择文件。';
+        return;
+      }
+      const form = new FormData();
+      for (const file of input.files) form.append('files', file);
+      const button = $('uploadBtn');
+      button.disabled = true;
+      result.textContent = `正在上传 ${input.files.length} 个文件……`;
+      try {
+        const data = await api(`${state.prefix}/documents/batch`, { method: 'POST', body: form });
+        result.textContent = `共 ${data.total} 个文件：成功 ${data.succeeded}，失败 ${data.failed}`;
+        const failures = data.items.filter((item) => !item.ok);
+        if (failures.length) {
+          result.textContent += '；失败文件：' + failures.map((item) => item.file_name).join('、');
+          result.className = 'error';
+        } else {
+          result.className = 'ok-text';
+        }
+        input.value = '';
+        await refreshDocuments();
+      } catch (error) {
+        result.textContent = error.message;
+        result.className = 'error';
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function doSearch() {
+      const query = $('searchQuery').value.trim();
+      setError('searchError', '');
+      if (!query) {
+        setError('searchError', '请输入查询语句。');
+        return;
+      }
+      const body = {
+        query,
+        mode: $('searchMode').value,
+        top_k: Number($('searchTopK').value) || 5,
+        diversity: Number($('searchDiversity').value),
+        rerank: $('searchRerank').checked,
+      };
+      const threshold = $('searchThreshold').value.trim();
+      if (threshold !== '') body.threshold = Number(threshold);
+      const results = $('searchResults');
+      const button = $('searchBtn');
+      button.disabled = true;
+      clear(results);
+      try {
+        const data = await api(`${state.prefix}/retrieval/search`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!data.hits.length) {
+          results.appendChild(el('div', { className: 'muted', text: '没有命中任何结果。' }));
+          return;
+        }
+        for (const hit of data.hits) {
+          const meta = el('div', { className: 'meta' }, [
+            el('span', { text: `#${hit.chunk_index} · ${hit.metadata && hit.metadata.file_name ? hit.metadata.file_name : '未知来源'} · score ${Number(hit.score).toFixed(4)}` }),
+          ]);
+          const head = el('div', { className: 'head' }, [
+            el('span', { className: 'tag', text: hit.source }),
+            el('span', { className: 'meta', text: `score ${Number(hit.score).toFixed(4)}` }),
+          ]);
+          results.appendChild(
+            el('div', { className: 'item' }, [head, meta, el('div', { className: 'body', text: hit.text })])
+          );
+        }
+      } catch (error) {
+        setError('searchError', error.message);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function renderSources(sources) {
+      const container = clear($('chatSources'));
+      if (!sources || !sources.length) return;
+      for (const source of sources) {
+        const name = source.file_name || '未知来源';
+        const snippet = (source.snippet || '').replace(/\s+/g, ' ').slice(0, 120);
+        container.appendChild(
+          el('div', { className: 'source', text: `[${source.index}] ${name} · score ${Number(source.score).toFixed(3)} · ${snippet}` })
+        );
+      }
+    }
+
+    async function sendChat() {
+      const question = $('chatQuestion').value.trim();
+      setError('chatError', '');
+      if (!question) {
+        setError('chatError', '请输入问题。');
+        return;
+      }
+      const answerBox = $('chatAnswer');
+      clear(answerBox);
+      clear($('chatSources'));
+      $('feedbackStatus').textContent = '';
+      $('feedbackUpBtn').disabled = true;
+      $('feedbackDownBtn').disabled = true;
+      state.lastAnswer = null;
+      const button = $('chatBtn');
+      button.disabled = true;
+      let answerText = '';
+      let sources = [];
+      let buffer = '';
+      let finished = false;
+
+      const handleEvent = (event) => {
+        if (event.type === 'sources') {
+          sources = event.sources || [];
+          renderSources(sources);
+        } else if (event.type === 'token') {
+          answerText += event.content || '';
+          answerBox.textContent = answerText;
+        } else if (event.type === 'error') {
+          setError('chatError', event.message || '生成失败');
+        } else if (event.type === 'done') {
+          finished = true;
+        }
+      };
+
+      try {
+        const response = await fetch(`${state.prefix}/chat`, {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            question,
+            mode: $('chatMode').value,
+            top_k: Number($('chatTopK').value) || 5,
+            stream: true,
+          }),
+        });
+        if (!response.ok || !response.body) {
+          const payload = await response.json().catch(() => null);
+          throw new Error(payload && payload.message ? payload.message : `请求失败（HTTP ${response.status}）`);
+        }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let index;
+          while ((index = buffer.indexOf('\n\n')) >= 0) {
+            const raw = buffer.slice(0, index);
+            buffer = buffer.slice(index + 2);
+            const line = raw.split('\n').find((item) => item.startsWith('data: '));
+            if (line) handleEvent(JSON.parse(line.slice(6)));
+          }
+        }
+        if (!answerText) answerBox.textContent = '（没有返回内容）';
+        if (finished && answerText.trim()) {
+          state.lastAnswer = { question, answer: answerText, mode: $('chatMode').value, sources };
+          $('feedbackUpBtn').disabled = false;
+          $('feedbackDownBtn').disabled = false;
+        }
+      } catch (error) {
+        setError('chatError', error.message);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function submitFeedback(rating) {
+      if (!state.lastAnswer) return;
+      const status = $('feedbackStatus');
+      status.textContent = '提交中……';
+      try {
+        await api(`${state.prefix}/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: state.lastAnswer.question,
+            answer: state.lastAnswer.answer,
+            rating,
+            mode: state.lastAnswer.mode,
+            sources: state.lastAnswer.sources.map((item) => item.chunk_id).filter(Boolean),
+          }),
+        });
+        status.textContent = rating === 'up' ? '已记录：有帮助' : '已记录：没帮助';
+        $('feedbackUpBtn').disabled = true;
+        $('feedbackDownBtn').disabled = true;
+        await refreshFeedbackStats();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+
+    async function refreshFeedbackStats() {
+      try {
+        const stats = await api(`${state.prefix}/feedback/stats`);
+        $('feedbackStats').textContent = `反馈统计：共 ${stats.total} 条，好评 ${stats.up}，差评 ${stats.down}，好评率 ${(stats.up_rate * 100).toFixed(1)}%`;
+      } catch (error) {
+        $('feedbackStats').textContent = '';
+      }
+    }
+
+    async function loadPresets() {
+      if (state.presetsLoaded) return;
+      try {
+        const data = await api(`${state.prefix}/chat/presets`);
+        const select = $('chatMode');
+        const current = select.value;
+        clear(select);
+        for (const preset of data.presets) {
+          const option = el('option', { text: preset.name });
+          option.value = preset.name;
+          option.title = preset.description || '';
+          select.appendChild(option);
+        }
+        select.value = data.presets.some((preset) => preset.name === current) ? current : data.presets[0].name;
+        state.presetsLoaded = true;
+      } catch (error) {
+        // keep the static preset list when the endpoint is unavailable
+      }
+    }
+
+    function init() {
+      const apiKeyInput = $('apiKey');
+      apiKeyInput.value = state.apiKey;
+      apiKeyInput.addEventListener('input', () => {
+        state.apiKey = apiKeyInput.value.trim();
+        sessionStorage.setItem('rag_api_key', state.apiKey);
+      });
+      $('uploadBtn').addEventListener('click', uploadFiles);
+      $('refreshDocsBtn').addEventListener('click', refreshDocuments);
+      $('searchBtn').addEventListener('click', doSearch);
+      $('searchDiversity').addEventListener('input', (event) => {
+        $('diversityValue').textContent = Number(event.target.value).toFixed(1);
+      });
+      $('chatBtn').addEventListener('click', sendChat);
+      $('clearChatBtn').addEventListener('click', () => {
+        $('chatQuestion').value = '';
+        clear($('chatAnswer'));
+        clear($('chatSources'));
+        setError('chatError', '');
+        $('feedbackStatus').textContent = '';
+        state.lastAnswer = null;
+        $('feedbackUpBtn').disabled = true;
+        $('feedbackDownBtn').disabled = true;
+      });
+      $('feedbackUpBtn').addEventListener('click', () => submitFeedback('up'));
+      $('feedbackDownBtn').addEventListener('click', () => submitFeedback('down'));
+      refreshHealth();
+      refreshDocuments();
+      refreshFeedbackStats();
+      loadPresets();
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

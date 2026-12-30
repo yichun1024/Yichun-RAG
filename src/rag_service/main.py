@@ -3,9 +3,11 @@
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from rag_service.api import health
 from rag_service.api.v1.router import api_router
@@ -16,6 +18,8 @@ from rag_service.core.logging import configure_logging, get_logger
 from rag_service.core.middleware import RequestContextMiddleware
 from rag_service.core.security import InMemoryRateLimiter, enforce_rate_limit, verify_api_key
 from rag_service.observability.metrics import PROMETHEUS_CONTENT_TYPE, Metrics
+
+CONSOLE_HTML = Path(__file__).resolve().parent / "static" / "console.html"
 
 
 @asynccontextmanager
@@ -64,12 +68,16 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     async def metrics_endpoint() -> Response:
         return Response(content=app.state.metrics.render(), media_type=PROMETHEUS_CONTENT_TYPE)
 
+    @app.get("/console", include_in_schema=False)
+    async def console() -> FileResponse:
+        return FileResponse(CONSOLE_HTML, media_type="text/html; charset=utf-8")
+
     @app.get("/", include_in_schema=False)
     async def index(request: Request):
         from rag_service.core.response import success_response
 
         return success_response(
-            {"service": settings.app_name, "version": settings.app_version, "docs": "/docs"},
+            {"service": settings.app_name, "version": settings.app_version, "docs": "/docs", "console": "/console"},
             request_id=getattr(request.state, "request_id", None),
         )
 
