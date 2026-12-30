@@ -67,6 +67,11 @@ class Container:
             raise ServiceUnavailableError("Retriever is not configured: set DASHSCOPE_API_KEY")
         return self.vector_retriever
 
+    def require_repository(self) -> Any:
+        if self.repository is None:
+            raise ServiceUnavailableError("Repository is not configured")
+        return self.repository
+
     async def close(self) -> None:
         if self.llm is not None and hasattr(self.llm, "close"):
             await self.llm.close()

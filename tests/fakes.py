@@ -13,6 +13,8 @@ from rag_service.domain.models import (
     Chunk,
     DocumentRecord,
     DocumentStatus,
+    FeedbackRecord,
+    FeedbackStats,
     ParsedDocument,
     ScoredChunk,
     utcnow,
@@ -88,6 +90,7 @@ class InMemoryRepository:
     def __init__(self) -> None:
         self.documents: dict[str, DocumentRecord] = {}
         self.chunks: dict[str, list[tuple[Chunk, list[float]]]] = {}
+        self.feedback: list[FeedbackRecord] = []
 
     async def create(self, record: DocumentRecord) -> DocumentRecord:
         if any(doc.content_hash == record.content_hash for doc in self.documents.values()):
@@ -196,6 +199,21 @@ class InMemoryRepository:
 
     async def delete_document(self, document_id: str) -> int:
         return len(self.chunks.pop(document_id, []))
+
+    async def add_feedback(self, record: FeedbackRecord) -> FeedbackRecord:
+        self.feedback.append(record.model_copy(deep=True))
+        return record
+
+    async def feedback_stats(self) -> FeedbackStats:
+        up = sum(1 for item in self.feedback if item.rating == "up")
+        down = sum(1 for item in self.feedback if item.rating == "down")
+        total = up + down
+        return FeedbackStats(total=total, up=up, down=down, up_rate=round(up / total, 4) if total else 0.0)
+
+    async def delete_feedback(self, feedback_id: str) -> bool:
+        before = len(self.feedback)
+        self.feedback = [item for item in self.feedback if item.id != feedback_id]
+        return len(self.feedback) < before
 
 
 class ScriptedChatModel(FakeChatModel):

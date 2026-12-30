@@ -6,6 +6,7 @@ from rag_service.api.ask import router as ask_router
 from rag_service.api.chat import router as chat_router
 from rag_service.api.debug import router as debug_router
 from rag_service.api.documents import router as documents_router
+from rag_service.api.feedback import router as feedback_router
 from rag_service.api.files import router as files_router
 from rag_service.api.graph import router as graph_router
 from rag_service.api.jobs import router as jobs_router
@@ -26,3 +27,4 @@ api_router.include_router(sql_router)
 api_router.include_router(ask_router)
 api_router.include_router(files_router)
 api_router.include_router(jobs_router)
+api_router.include_router(feedback_router)

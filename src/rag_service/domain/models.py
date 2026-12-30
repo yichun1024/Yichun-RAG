@@ -140,6 +140,24 @@ class SqlResult(BaseModel):
     rows: list[list[Any]] = Field(default_factory=list)
 
 
+class FeedbackRecord(BaseModel):
+    id: str
+    question: str
+    answer: str
+    rating: Literal["up", "down"]
+    mode: str = "naive"
+    comment: str = ""
+    source_ids: list[str] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class FeedbackStats(BaseModel):
+    total: int = 0
+    up: int = 0
+    down: int = 0
+    up_rate: float = 0.0
+
+
 class JobRecord(BaseModel):
     id: str
     job_type: str

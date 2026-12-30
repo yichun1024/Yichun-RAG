@@ -11,10 +11,12 @@ from rag_service.domain.models import (
     Chunk,
     DocumentRecord,
     DocumentStatus,
+    FeedbackRecord,
+    FeedbackStats,
     ScoredChunk,
     utcnow,
 )
-from rag_service.infrastructure.db.models import ChunkRow, DocumentRow
+from rag_service.infrastructure.db.models import ChunkRow, DocumentRow, FeedbackRow
 from rag_service.infrastructure.db.session import Database
 
 
@@ -215,3 +217,38 @@ class PostgresRepository:
             result = await session.execute(delete(ChunkRow).where(ChunkRow.document_id == document_id))
             await session.commit()
             return int(getattr(result, "rowcount", 0) or 0)
+
+    # ------------------------------------------------------------------ feedback
+    async def add_feedback(self, record: FeedbackRecord) -> FeedbackRecord:
+        row = FeedbackRow(
+            id=record.id,
+            question=record.question,
+            answer=record.answer,
+            rating=record.rating,
+            mode=record.mode,
+            comment=record.comment,
+            sources=list(record.source_ids),
+            created_at=record.created_at,
+        )
+        async with self.database.session() as session:
+            session.add(row)
+            await session.commit()
+        return record
+
+    async def feedback_stats(self) -> FeedbackStats:
+        async with self.database.session() as session:
+            rows = (await session.execute(select(FeedbackRow.rating, func.count()).group_by(FeedbackRow.rating))).all()
+        counts = {str(rating): int(count) for rating, count in rows}
+        up = counts.get("up", 0)
+        down = counts.get("down", 0)
+        total = up + down
+        return FeedbackStats(total=total, up=up, down=down, up_rate=round(up / total, 4) if total else 0.0)
+
+    async def delete_feedback(self, feedback_id: str) -> bool:
+        async with self.database.session() as session:
+            row = await session.get(FeedbackRow, feedback_id)
+            if row is None:
+                return False
+            await session.delete(row)
+            await session.commit()
+            return True
