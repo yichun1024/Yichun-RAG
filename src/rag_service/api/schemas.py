@@ -9,6 +9,7 @@ class RetrievalRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
     mode: Literal["vector", "keyword", "hybrid"] = "vector"
     rerank: bool = False
+    diversity: float = Field(default=0.0, ge=0.0, le=1.0)
     top_k: int | None = Field(default=None, ge=1, le=50)
     threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     filters: dict[str, Any] | None = None
