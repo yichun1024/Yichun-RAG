@@ -29,20 +29,70 @@ REFERENCE_CLOSE = "</reference_data>"
 _REFERENCE_TAG_RE = re.compile(r"<\s*/?\s*reference_data\s*>", re.IGNORECASE)
 
 
+_SENTENCE_END_RE = re.compile(r"[。！？；!?;](?:[”’」』）)\]]*)|\n|\.(?=\s)")
+
+
+def _truncate_at_sentence(text: str, limit: int) -> str:
+    """Cut text to at most ``limit`` characters, preferring a sentence boundary."""
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    window = text[:limit]
+    cut = 0
+    for match in _SENTENCE_END_RE.finditer(window):
+        cut = match.end()
+    if cut >= max(1, int(limit * 0.5)):
+        return window[:cut].rstrip()
+    return window.rstrip()
+
+
+def _strip_overlap(previous: str, current: str, *, min_overlap: int, max_overlap: int = 400) -> str:
+    """Remove a leading prefix of ``current`` that repeats the tail of ``previous``."""
+    if not previous or not current:
+        return current
+    limit = min(len(previous), len(current), max_overlap)
+    for size in range(limit, min_overlap - 1, -1):
+        if previous.endswith(current[:size]):
+            return current[size:].lstrip()
+    return current
+
+
 def build_context(
     chunks: Sequence[ScoredChunk],
     *,
     max_chars: int = 8000,
 ) -> tuple[str, list[SourceRef]]:
-    """Format retrieved chunks as numbered context; gracefully truncate to the character budget."""
+    """Format retrieved chunks as numbered context within a character budget.
+
+    Adjacent chunks from the same document frequently share overlap produced by
+    the splitter; that repeated prefix is stripped so the budget is spent on new
+    information. Oversized chunks are cut at a sentence boundary when possible.
+    """
     if not chunks:
         return "", []
     blocks: list[str] = []
     sources: list[SourceRef] = []
     used = 0
-    for index, chunk in enumerate(chunks, start=1):
-        body = chunk.text.strip()
+    next_index = 0
+    previous_body = ""
+    previous_key: tuple[str, int] | None = None
+    for chunk in chunks:
+        original = chunk.text.strip()
+        if not original:
+            continue
+        key = (chunk.document_id, chunk.chunk_index)
+        if previous_key and key[0] == previous_key[0]:
+            adjacent = key[1] == previous_key[1] + 1
+            min_overlap = 16 if adjacent else 32
+            body = _strip_overlap(previous_body, original, min_overlap=min_overlap)
+        else:
+            body = original
+        if not body:
+            previous_body, previous_key = original, key
+            continue
         file_name = str(chunk.metadata.get("file_name", ""))
+        index = next_index + 1
         header = f"[{index}] 来源：{file_name}\n" if file_name else f"[{index}]\n"
         remaining = max_chars - used - len(header)
         if remaining <= 0:
@@ -50,7 +100,9 @@ def build_context(
         if len(body) > remaining:
             if sources and remaining < 50:
                 break
-            body = body[:remaining]
+            body = _truncate_at_sentence(body, remaining)
+        if not body:
+            break
         block = header + body
         blocks.append(block)
         used += len(block) + 2
@@ -61,9 +113,11 @@ def build_context(
                 document_id=chunk.document_id,
                 file_name=file_name,
                 score=float(chunk.score),
-                snippet=chunk.text.strip()[:160],
+                snippet=original[:160],
             )
         )
+        next_index = index
+        previous_body, previous_key = original, key
         if used >= max_chars:
             break
     return "\n\n".join(blocks), sources
